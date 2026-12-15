@@ -376,6 +376,16 @@ export function createFileDrop(
   };
 }
 
+/** Total bytes of all unexpired stored file drops. Expired rows are cleaned first. */
+export function fileDropTotalBytes(dataDir: string, now: number = Date.now()): number {
+  const { db, dir } = getDatabase(dataDir);
+  cleanupWithDb(db, dir, now);
+  const row = db
+    .prepare('SELECT COALESCE(SUM(size), 0) AS total FROM file_drops WHERE expires_at > ?')
+    .get(now) as { total: number | bigint } | undefined;
+  return Number(row?.total ?? 0) || 0;
+}
+
 export function readFileDrop(dataDir: string, id: string, now: number = Date.now()): StoredFileDrop | null {
   const { db, dir } = getDatabase(dataDir);
   cleanupWithDb(db, dir, now);

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { guardServerTool } from '@/lib/server/guard';
 import { isSameOriginRequest } from '@/lib/server/headers';
 import { log } from '@/lib/server/log';
-import { createFileDrop } from '@/lib/server/server-storage';
+import { createFileDrop, fileDropTotalBytes } from '@/lib/server/server-storage';
 import {
   buildFileDropUrl,
   checkFileSize,
@@ -97,6 +97,19 @@ export async function POST(request: Request): Promise<Response> {
     }
     const actualSize = checkFileSize(bytes.byteLength, config.fileDropMaxBytes);
     if (!actualSize.ok) return jsonError(actualSize.status, actualSize.error);
+
+    let currentTotalBytes: number;
+    try {
+      currentTotalBytes = fileDropTotalBytes(config.dataDir);
+    } catch (error) {
+      log('error', 'file drop quota check failed', {
+        reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown',
+      });
+      return jsonError(500, 'The file could not be stored. Try again shortly.');
+    }
+    if (currentTotalBytes + bytes.byteLength > config.fileDropMaxTotalBytes) {
+      return jsonError(507, 'File drop storage is full. Try again later or upload a smaller file.');
+    }
 
     const expiryRaw = form.get('expiryHours') ?? form.get('expiresInHours');
     const expiryHours = parseFileDropExpiryHours(expiryRaw);

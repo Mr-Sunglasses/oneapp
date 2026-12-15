@@ -23,9 +23,13 @@ services:
       AUTH_MODE: "none"                  # none | password | proxy
       # AUTH_PASSWORD_HASH: "scrypt$..." # generate with `pnpm hash-password`
       # SESSION_SECRET: "at-least-16-random-characters"
+      # SESSION_TTL_HOURS: "720"          # 1..8760 hours (default 720 = 30 days)
+      # SESSION_VERSION: "1"              # bump to sign out every session without rotating SESSION_SECRET
       AUTH_SCOPE: "server-tools"         # all | server-tools
       # AUTH_PROXY_HEADER: "Remote-User"
       # --- Network ---
+      # Keep the app port loopback-only and set this to the exact proxy count.
+      # >=1 with an exposed port allows X-Forwarded-For spoofing; 0 shares one bucket for all clients.
       TRUST_PROXY_HOPS: "1"
       ALLOW_PRIVATE_TARGETS: "false"
       RATE_LIMIT_PER_MIN: "60"
@@ -34,6 +38,7 @@ services:
       DATA_DIR: "/data"
       # PASTE_MAX_BYTES: "262144"
       # FILEDROP_MAX_BYTES: "26214400"
+      # FILEDROP_MAX_TOTAL_BYTES: "1073741824" # total file drop quota (1 GiB; 1 MiB..1 TiB)
       # --- Other ---
       APP_NAME: "OneApp"
       LOG_LEVEL: "info"

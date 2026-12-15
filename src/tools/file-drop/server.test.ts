@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import serverModule, { limitsSchema, type FileDropLimits } from './server';
 import { createFileDrop, fileDropFilePath, readFileDrop, resetServerStorageForTests } from '@/lib/server/server-storage';
 import { POST as uploadFile } from '@/app/api/file-drop/upload/route';
 import { GET as downloadFile } from '@/app/f/[id]/route';
+import { DOWNLOAD_CONCURRENCY, getDownloadRateLimiter } from '@/lib/server/rate-limit';
 
 const ENV_KEYS = [
   'DATA_DIR',
@@ -16,6 +17,7 @@ const ENV_KEYS = [
   'SERVER_TOOLS',
   'BASE_PATH',
   'FILEDROP_MAX_BYTES',
+  'FILEDROP_MAX_TOTAL_BYTES',
   'DISABLED_TOOLS',
   'RATE_LIMIT_PER_MIN',
   'GLOBAL_RATE_LIMIT_PER_MIN',
@@ -58,6 +60,7 @@ beforeEach(() => {
   process.env.BASE_PATH = '';
   process.env.RATE_LIMIT_PER_MIN = '1000';
   process.env.GLOBAL_RATE_LIMIT_PER_MIN = '10000';
+  getDownloadRateLimiter().reset();
 });
 
 afterEach(() => {
@@ -67,6 +70,7 @@ afterEach(() => {
     else process.env[key] = value;
   }
   resetServerStorageForTests();
+  getDownloadRateLimiter().reset();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -189,6 +193,84 @@ describe('file drop upload and download routes', () => {
     const response = await uploadFile(request);
     expect(response.status).toBe(413);
     expect((await responseJson(response)).error).toBe('File is larger than this instance allows.');
+  });
+
+  it('rejects uploads that would exceed FILEDROP_MAX_TOTAL_BYTES with 507 and writes nothing', async () => {
+    // 1 MiB is the minimum allowed total quota.
+    process.env.FILEDROP_MAX_TOTAL_BYTES = String(1024 * 1024);
+    const first = new FormData();
+    first.append('file', new File([new Uint8Array(500 * 1024)], 'one.bin', { type: 'application/octet-stream' }));
+    const firstResponse = await uploadFile(uploadRequest(first));
+    expect(firstResponse.status).toBe(200);
+    const firstData = await responseJson(firstResponse);
+    const firstId = String(firstData.id);
+
+    const second = new FormData();
+    second.append('file', new File([new Uint8Array(600 * 1024)], 'two.bin', { type: 'application/octet-stream' }));
+    const secondResponse = await uploadFile(uploadRequest(second));
+    expect(secondResponse.status).toBe(507);
+    expect(String((await responseJson(secondResponse)).error)).toMatch(/storage is full/i);
+
+    // Only the first file exists on disk; the rejected upload wrote nothing.
+    const dropsDir = join(dataDir, 'file-drops');
+    expect(existsSync(fileDropFilePath(dataDir, firstId))).toBe(true);
+    const storedIds = readdirSync(dropsDir).filter((name) => name !== firstId);
+    expect(storedIds).toEqual([]);
+
+    // Expired drops are cleaned before the quota check, freeing their space.
+    // Current live total is 500 KiB, so a further 400 KiB upload fits under 1 MiB.
+    const shortId = '123e4567-e89b-42d3-a456-426614174020';
+    createFileDrop(dataDir, {
+      id: shortId,
+      filename: 'expired.bin',
+      mime: 'application/octet-stream',
+      size: 600 * 1024,
+      bytes: new Uint8Array(600 * 1024),
+      createdAt: Date.now() - 10_000,
+      expiresAt: Date.now() - 5_000,
+    });
+    const third = new FormData();
+    third.append('file', new File([new Uint8Array(400 * 1024)], 'three.bin', { type: 'application/octet-stream' }));
+    const thirdResponse = await uploadFile(uploadRequest(third));
+    expect(thirdResponse.status).toBe(200);
+  });
+
+  it('rate-limits downloads per IP and enforces the download concurrency cap', async () => {
+    const form = new FormData();
+    form.append('file', new File(['hello'], 'a.txt', { type: 'text/plain' }));
+    const uploaded = await uploadFile(uploadRequest(form));
+    const id = String((await responseJson(uploaded)).id);
+    const ip = '203.0.113.7';
+    const call = (requestIp: string) =>
+      downloadFile(new Request(`http://app.test/f/${id}`, { headers: { 'x-forwarded-for': requestIp } }), {
+        params: Promise.resolve({ id }),
+      });
+
+    const limiter = getDownloadRateLimiter();
+    const held = Array.from({ length: DOWNLOAD_CONCURRENCY }, () => limiter.enter());
+    expect(held.every(Boolean)).toBe(true);
+    try {
+      const busy = await call(ip);
+      expect(busy.status).toBe(503);
+      expect(busy.headers.get('retry-after')).toBe('2');
+    } finally {
+      for (const release of held) release?.();
+    }
+    limiter.reset();
+
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const response = await call(ip);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('hello');
+    }
+    const blocked = await call(ip);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    expect(await blocked.text()).toBe('Too many download requests. Try again shortly.');
+
+    const otherIp = await call('203.0.113.8');
+    expect(otherIp.status).toBe(200);
+    expect(await otherIp.text()).toBe('hello');
   });
 
   it('returns 404 for file downloads when file drop is disabled', async () => {

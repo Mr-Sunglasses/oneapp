@@ -10,6 +10,8 @@ const ENV_KEYS = [
   'AUTH_SCOPE',
   'AUTH_PASSWORD_HASH',
   'SESSION_SECRET',
+  'SESSION_TTL_HOURS',
+  'SESSION_VERSION',
   'BASE_PATH',
   'RATE_LIMIT_PER_MIN',
   'TRUST_PROXY_HOPS',
@@ -81,6 +83,41 @@ describe('login route', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie') ?? '').toMatch(/Secure/i);
+  });
+
+  it('applies SESSION_TTL_HOURS to both the cookie and token expiry', async () => {
+    process.env.SESSION_TTL_HOURS = '2';
+    const before = Math.floor(Date.now() / 1000);
+    const response = await loginPOST(jsonRequest(url, { password: PASSWORD }));
+    expect(response.status).toBe(200);
+    const cookie = response.headers.get('set-cookie') ?? '';
+    expect(cookie).toMatch(/Max-Age=7200/i);
+    const token = /oneapp_session=([^;]+)/.exec(cookie)?.[1] ?? '';
+    const payload = JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')) as {
+      exp?: number;
+    };
+    expect(payload.exp).toBeGreaterThanOrEqual(before + 7200);
+    expect(payload.exp).toBeLessThanOrEqual(before + 7200 + 5);
+  });
+
+  it('rejects existing sessions when SESSION_VERSION changes', async () => {
+    const toolUrl = 'http://app.test/oneapp/api/tools/dns-lookup/lookup';
+    const login = await loginPOST(jsonRequest(url, { password: PASSWORD }));
+    const token = /oneapp_session=([^;]+)/.exec(login.headers.get('set-cookie') ?? '')?.[1] ?? '';
+    const cookie = `oneapp_session=${token}`;
+
+    const before = await toolPOST(
+      jsonRequest(toolUrl, { name: '' }, { cookie }),
+      { params: Promise.resolve({ slug: 'dns-lookup', action: 'lookup' }) },
+    );
+    expect(before.status).toBe(400);
+
+    process.env.SESSION_VERSION = '2';
+    const after = await toolPOST(
+      jsonRequest(toolUrl, { name: '' }, { cookie }),
+      { params: Promise.resolve({ slug: 'dns-lookup', action: 'lookup' }) },
+    );
+    expect(after.status).toBe(401);
   });
 
   it('rejects wrong passwords', async () => {
