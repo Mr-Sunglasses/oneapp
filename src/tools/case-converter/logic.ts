@@ -1,3 +1,14 @@
+import { checkTextInputSize, MAX_CASE_CONVERTER_BYTES } from '@/lib/input-caps';
+
+export { MAX_CASE_CONVERTER_BYTES };
+
+export type CaseConverterValidation = { ok: true } | { ok: false; error: string };
+
+export function validateCaseConverterInput(text: string): CaseConverterValidation {
+  const check = checkTextInputSize(text, MAX_CASE_CONVERTER_BYTES, 'This text');
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
+
 export const CASE_STYLES = ['lower', 'upper', 'title', 'sentence', 'camel', 'pascal', 'snake', 'kebab', 'constant'] as const;
 export type CaseStyle = (typeof CASE_STYLES)[number];
 
@@ -28,6 +39,7 @@ function lowerWords(text: string): string[] {
 
 export function convertCase(text: string, style: CaseStyle): string {
   if (!text) return '';
+  if (!validateCaseConverterInput(text).ok) return '';
   const words = splitWords(text);
   const lower = lowerWords(text);
   switch (style) {

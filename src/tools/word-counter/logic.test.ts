@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeText, formatDuration, formatStats } from './logic';
+import { analyzeText, formatDuration, formatStats, MAX_WORD_COUNTER_BYTES, validateWordCounterInput } from './logic';
 
 describe('analyzeText', () => {
   it('returns zeroes for empty text', () => {
@@ -48,5 +48,12 @@ describe('analyzeText', () => {
     expect(formatDuration(93)).toBe('1 min 33 sec');
     expect(formatDuration(0)).toBe('0 sec');
     expect(formatStats(stats)).toContain('Words: 200');
+  });
+
+  it('caps oversized input', () => {
+    expect(validateWordCounterInput('hello')).toEqual({ ok: true });
+    const validation = validateWordCounterInput('a'.repeat(MAX_WORD_COUNTER_BYTES + 1));
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) expect(validation.error).toContain('1 MB');
   });
 });

@@ -1,6 +1,9 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { checkTextInputSize, MAX_DATA_CONVERTER_BYTES } from '@/lib/input-caps';
+
+export { MAX_DATA_CONVERTER_BYTES };
 
 export type DataFormat = 'json' | 'yaml' | 'toml' | 'xml';
 export const DATA_FORMATS: DataFormat[] = ['json', 'yaml', 'toml', 'xml'];
@@ -43,6 +46,8 @@ export function serializeData(value: unknown, format: DataFormat): string {
 }
 
 export function convertData(input: string, from: DataFormat, to: DataFormat): ConvertResult {
+  const size = checkTextInputSize(input, MAX_DATA_CONVERTER_BYTES, 'This input');
+  if (!size.ok) return { ok: false, error: size.error };
   if (from === to) return { ok: true, output: input };
   try {
     const value = parseData(input, from);

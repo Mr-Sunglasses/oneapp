@@ -1,4 +1,4 @@
-export type PdfFileLike = { name: string; type: string; size: number };
+export type PdfFileLike = { name: string; type: string; size: number; lastModified?: number };
 
 export const MAX_PDF_FILES = 30;
 export const MAX_PDF_FILE_BYTES = 50 * 1024 * 1024;
@@ -21,9 +21,25 @@ export type PdfItem = {
   name: string;
   size: number;
   type: string;
+  lastModified?: number;
+  /** Original File object (when available), used for identity-based deduplication. */
+  source?: object;
 };
 
-/** Append new files, skipping duplicates by name+size and respecting caps. */
+function isSamePdfFile(item: PdfItem, file: PdfFileLike): boolean {
+  // Identity is authoritative: distinct File objects are distinct PDFs, even
+  // when name and size happen to match. Keep order and include both.
+  if (item.source !== undefined) return item.source === file;
+  // Identity is unavailable for items created from bare metadata; only then
+  // fall back to name+size+lastModified, and never to name+size alone.
+  if (item.lastModified === undefined || file.lastModified === undefined) return false;
+  return item.name === file.name && item.size === file.size && item.lastModified === file.lastModified;
+}
+
+/**
+ * Append new PDFs, skipping only true re-selections of the same file object
+ * and respecting caps. Distinct files with the same name and size are kept.
+ */
 export function addPdfItems(
   existing: PdfItem[],
   incoming: Array<{ id: string; file: PdfFileLike }>,
@@ -43,7 +59,8 @@ export function addPdfItems(
       errors.push(check.error);
       continue;
     }
-    if (items.some((item) => item.name === file.name && item.size === file.size)) {
+    if (items.some((item) => isSamePdfFile(item, file))) {
+      warnings.push(`${file.name} is already in the list, so it was skipped.`);
       continue;
     }
     if (total + file.size > MAX_TOTAL_PDF_BYTES) {
@@ -51,7 +68,9 @@ export function addPdfItems(
       break;
     }
     if (check.warning) warnings.push(check.warning);
-    items.push({ id, name: file.name, size: file.size, type: file.type });
+    const item: PdfItem = { id, name: file.name, size: file.size, type: file.type, source: file };
+    if (file.lastModified !== undefined) item.lastModified = file.lastModified;
+    items.push(item);
     total += file.size;
   }
   return { items, errors, warnings };

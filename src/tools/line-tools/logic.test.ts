@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyLineTools, DEFAULT_LINE_OPTIONS } from './logic';
+import { applyLineTools, DEFAULT_LINE_OPTIONS, MAX_LINE_TOOLS_BYTES, validateLineToolsInput } from './logic';
 
 describe('line tools', () => {
   it('sorts and deduplicates', () => {
@@ -32,5 +32,14 @@ describe('line tools', () => {
     expect(applyLineTools('a\nb\n', DEFAULT_LINE_OPTIONS)).toBe('1. a\n2. b');
     expect(applyLineTools('a\nb\r\n', DEFAULT_LINE_OPTIONS)).toBe('1. a\n2. b');
     expect(applyLineTools('a\n\n', DEFAULT_LINE_OPTIONS)).toBe('1. a\n2. ');
+  });
+
+  it('caps oversized input', () => {
+    expect(validateLineToolsInput('a\nb')).toEqual({ ok: true });
+    const oversized = 'a'.repeat(MAX_LINE_TOOLS_BYTES + 1);
+    const validation = validateLineToolsInput(oversized);
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) expect(validation.error).toContain('1 MB');
+    expect(applyLineTools(oversized, DEFAULT_LINE_OPTIONS)).toBe('');
   });
 });

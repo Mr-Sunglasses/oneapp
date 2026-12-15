@@ -1,5 +1,8 @@
 import { format } from 'sql-formatter';
 import type { SqlLanguage } from 'sql-formatter';
+import { checkTextInputSize, MAX_SQL_BYTES } from '@/lib/input-caps';
+
+export { MAX_SQL_BYTES };
 
 export const SQL_DIALECTS = ['sql', 'postgresql', 'mysql', 'sqlite', 'tsql', 'bigquery'] as const;
 export type SqlDialect = (typeof SQL_DIALECTS)[number];
@@ -89,6 +92,9 @@ export function cleanSqlErrorMessage(error: unknown): string {
 
 export function formatSql(input: string, options: Partial<SqlFormatOptions> = {}): SqlFormatResult {
   if (!input.trim()) return { ok: false, error: 'Paste or type some SQL first.' };
+
+  const size = checkTextInputSize(input, MAX_SQL_BYTES, 'This SQL');
+  if (!size.ok) return { ok: false, error: size.error };
 
   const dialect = options.dialect ?? DEFAULT_SQL_FORMAT_OPTIONS.dialect;
   const keywordCase = options.keywordCase ?? DEFAULT_SQL_FORMAT_OPTIONS.keywordCase;

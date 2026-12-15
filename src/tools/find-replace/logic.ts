@@ -1,3 +1,7 @@
+import { checkTextInputSize, MAX_FIND_REPLACE_BYTES } from '@/lib/input-caps';
+
+export { MAX_FIND_REPLACE_BYTES };
+
 export type FindReplaceOptions = {
   regex: boolean;
   flags: string;
@@ -16,6 +20,8 @@ function escapeRegExp(value: string): string {
 }
 
 export function replaceText(text: string, find: string, options: FindReplaceOptions): FindReplaceResult {
+  const size = checkTextInputSize(text, MAX_FIND_REPLACE_BYTES, 'This text');
+  if (!size.ok) return { ok: false, output: text, count: 0, error: size.error };
   if (!find) return { ok: true, output: text, count: 0 };
   let expression: RegExp;
   try {

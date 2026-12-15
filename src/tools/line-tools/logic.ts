@@ -1,3 +1,14 @@
+import { checkTextInputSize, MAX_LINE_TOOLS_BYTES } from '@/lib/input-caps';
+
+export { MAX_LINE_TOOLS_BYTES };
+
+export type LineToolsValidation = { ok: true } | { ok: false; error: string };
+
+export function validateLineToolsInput(text: string): LineToolsValidation {
+  const check = checkTextInputSize(text, MAX_LINE_TOOLS_BYTES, 'This text');
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
+
 export type LineAction = 'sort-asc' | 'sort-desc' | 'dedupe' | 'reverse' | 'trim' | 'remove-empty' | 'number';
 export type LineToolsOptions = {
   dedupe: boolean;
@@ -21,6 +32,7 @@ export const DEFAULT_LINE_OPTIONS: LineToolsOptions = {
 
 export function applyLineTools(text: string, options: LineToolsOptions): string {
   if (!text) return '';
+  if (!validateLineToolsInput(text).ok) return '';
   const normalized = text.replace(/\r\n?/g, '\n');
   // A final newline terminates the last line rather than starting a new blank one.
   const body = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;

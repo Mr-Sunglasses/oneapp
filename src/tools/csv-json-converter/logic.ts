@@ -1,10 +1,15 @@
 import Papa from 'papaparse';
+import { checkTextInputSize, MAX_CSV_JSON_BYTES } from '@/lib/input-caps';
+
+export { MAX_CSV_JSON_BYTES };
 
 export type CsvResult = { ok: true; output: string; columns: string[]; rows: Array<Record<string, unknown>> } | { ok: false; error: string };
 export const MAX_PREVIEW_ROWS = 100;
 
 export function csvToJson(csv: string): CsvResult {
   if (!csv.trim()) return { ok: false, error: 'Paste some CSV first.' };
+  const size = checkTextInputSize(csv, MAX_CSV_JSON_BYTES, 'This CSV');
+  if (!size.ok) return { ok: false, error: size.error };
   const parsed = Papa.parse<Record<string, unknown>>(csv.trim(), { header: true, skipEmptyLines: 'greedy', dynamicTyping: false });
   const fatal = parsed.errors.find((error) => error.type === 'Delimiter' && parsed.data.length === 0);
   if (fatal) return { ok: false, error: fatal.message };
@@ -21,6 +26,8 @@ function escapeFormulaCell(cell: string): string {
 
 export function jsonToCsv(json: string): CsvResult {
   if (!json.trim()) return { ok: false, error: 'Paste a JSON array of objects first.' };
+  const size = checkTextInputSize(json, MAX_CSV_JSON_BYTES, 'This JSON');
+  if (!size.ok) return { ok: false, error: size.error };
   let value: unknown;
   try {
     value = JSON.parse(json);

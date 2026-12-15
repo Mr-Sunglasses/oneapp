@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertData, parseData, serializeData } from './logic';
+import { convertData, MAX_DATA_CONVERTER_BYTES, parseData, serializeData } from './logic';
 
 describe('data converter', () => {
   it('converts JSON to YAML, TOML and XML', () => {
@@ -33,5 +33,13 @@ describe('data converter', () => {
     expect(convertData('', 'json', 'yaml').ok).toBe(false);
     expect(convertData('{bad', 'json', 'yaml').ok).toBe(false);
     expect(convertData('[1,2]', 'json', 'toml').ok).toBe(false);
+  });
+
+  it('rejects input over the 1 MB cap', () => {
+    const result = convertData('{}' + ' '.repeat(MAX_DATA_CONVERTER_BYTES), 'json', 'yaml');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('1 MB');
+    // Same-format passthrough is also bounded.
+    expect(convertData(' '.repeat(MAX_DATA_CONVERTER_BYTES + 1), 'json', 'json').ok).toBe(false);
   });
 });

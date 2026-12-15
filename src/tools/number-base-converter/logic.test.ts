@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMON_BASES, formatInBase, parseInBase } from './logic';
+import { COMMON_BASES, formatInBase, MAX_NUMBER_BASE_DIGITS, parseInBase } from './logic';
 
 describe('number base converter', () => {
   it('parses common bases', () => {
@@ -37,5 +37,16 @@ describe('number base converter', () => {
     const value = 2n ** 200n - 1n;
     const hex = formatInBase(value, 16);
     expect(parseInBase(hex, 16)).toEqual({ ok: true, value, formatted: hex });
+  });
+
+  it('caps the number of digits to avoid unbounded BigInt work', () => {
+    const atLimit = parseInBase('1'.repeat(MAX_NUMBER_BASE_DIGITS), 10);
+    expect(atLimit.ok).toBe(true);
+
+    const tooLong = parseInBase('1'.repeat(MAX_NUMBER_BASE_DIGITS + 1), 10);
+    expect(tooLong).toEqual({
+      ok: false,
+      error: 'That number has more than 10,000 digits. Enter a shorter number.',
+    });
   });
 });

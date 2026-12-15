@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPatch, computeDiff, diffStats, formatDiffSummary } from './logic';
+import { buildPatch, computeDiff, diffStats, formatDiffSummary, MAX_DIFF_BYTES, validateDiffInput } from './logic';
 
 describe('text diff logic', () => {
   it('marks identical text as unchanged', () => {
@@ -52,5 +52,20 @@ describe('text diff logic', () => {
     expect(patch).toContain('+++ changed.txt');
     expect(patch).toContain('-b');
     expect(patch).toContain('+c');
+  });
+
+  it('caps each side at the byte limit and skips diff/patch work when exceeded', () => {
+    expect(validateDiffInput('small', 'text')).toEqual({ ok: true });
+    const oversized = 'a'.repeat(MAX_DIFF_BYTES + 1);
+    const leftTooBig = validateDiffInput(oversized, 'ok');
+    expect(leftTooBig.ok).toBe(false);
+    if (!leftTooBig.ok) expect(leftTooBig.error).toContain('500 KB');
+
+    const rightTooBig = validateDiffInput('ok', 'é'.repeat(MAX_DIFF_BYTES / 2 + 1));
+    expect(rightTooBig.ok).toBe(false);
+    if (!rightTooBig.ok) expect(rightTooBig.error).toContain('changed text');
+
+    expect(computeDiff(oversized, 'ok')).toEqual([]);
+    expect(buildPatch(oversized, 'ok')).toBe('');
   });
 });

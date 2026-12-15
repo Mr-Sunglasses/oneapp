@@ -3,8 +3,9 @@
 import { ArrowLeftRight, Eraser } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import meta from './meta';
-import { buildPatch, computeDiff, diffStats, formatDiffSummary } from './logic';
-import { usePastedInput, useMediaQuery } from '@/lib/client/hooks';
+import { buildPatch, computeDiff, diffStats, formatDiffSummary, validateDiffInput } from './logic';
+import { useDebouncedValue, usePastedInput, useMediaQuery } from '@/lib/client/hooks';
+import { TEXT_DEBOUNCE_MS } from '@/lib/input-caps';
 import { cn } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -28,10 +29,20 @@ export default function TextDiffTool() {
     if (prefill !== null) setLeft(prefill);
   }, [prefill]);
 
-  const rows = useMemo(() => computeDiff(left, right, ignoreWhitespace), [left, right, ignoreWhitespace]);
+  const debouncedLeft = useDebouncedValue(left, TEXT_DEBOUNCE_MS);
+  const debouncedRight = useDebouncedValue(right, TEXT_DEBOUNCE_MS);
+  const updating = left !== debouncedLeft || right !== debouncedRight;
+  const validation = useMemo(() => validateDiffInput(debouncedLeft, debouncedRight), [debouncedLeft, debouncedRight]);
+  const rows = useMemo(
+    () => (validation.ok ? computeDiff(debouncedLeft, debouncedRight, ignoreWhitespace) : []),
+    [validation.ok, debouncedLeft, debouncedRight, ignoreWhitespace],
+  );
   const stats = useMemo(() => diffStats(rows), [rows]);
   const summary = formatDiffSummary(stats);
-  const patch = useMemo(() => buildPatch(left, right, ignoreWhitespace), [left, right, ignoreWhitespace]);
+  const patch = useMemo(
+    () => (validation.ok ? buildPatch(debouncedLeft, debouncedRight, ignoreWhitespace) : ''),
+    [validation.ok, debouncedLeft, debouncedRight, ignoreWhitespace],
+  );
   const bothEmpty = left === '' && right === '';
 
   const swap = () => {
@@ -102,6 +113,7 @@ export default function TextDiffTool() {
           actions={
             bothEmpty ? null : (
               <>
+                {updating ? <Badge tone="info">Updating…</Badge> : null}
                 <Badge tone="success">+{stats.additions}</Badge>
                 <Badge tone="danger">−{stats.deletions}</Badge>
               </>
@@ -110,13 +122,17 @@ export default function TextDiffTool() {
         >
           {bothEmpty ? (
             <EmptyState>Paste or type text on both sides to see line-by-line differences.</EmptyState>
+          ) : !validation.ok ? (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4 text-sm text-destructive">
+              {validation.error}
+            </div>
           ) : !stats.changed ? (
             <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-4 text-sm font-medium text-emerald-800 dark:text-emerald-200">
               The two texts are identical{ignoreWhitespace ? ' (ignoring whitespace)' : ''}.
             </div>
           ) : isDesktop ? (
             <>
-              <MergeEditor key={`${left}\u0000${right}\u0000${ignoreWhitespace}`} left={left} right={right} minHeight={400} />
+              <MergeEditor key={`${debouncedLeft}\u0000${debouncedRight}\u0000${ignoreWhitespace}`} left={debouncedLeft} right={debouncedRight} minHeight={400} />
               <p className="mt-2 text-xs text-muted-foreground">{summary}</p>
             </>
           ) : (

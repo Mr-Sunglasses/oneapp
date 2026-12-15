@@ -1,6 +1,6 @@
 import { unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate';
 
-export type ZipInputFileLike = { name: string; type: string; size: number };
+export type ZipInputFileLike = { name: string; type: string; size: number; lastModified?: number };
 
 export const MAX_ZIP_FILES = 100;
 export const MAX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024;
@@ -52,13 +52,30 @@ export type ZipItem = {
   name: string;
   size: number;
   type: string;
+  lastModified?: number;
+  /** Original File object (when available), used for identity-based deduplication. */
+  source?: object;
 };
 
 export function totalZipBytes(items: Array<{ size: number }>): number {
   return items.reduce((sum, item) => sum + item.size, 0);
 }
 
-/** Append new files, skipping duplicates by name+size and respecting count/size caps. */
+function isSameZipFile(item: ZipItem, file: ZipInputFileLike): boolean {
+  // Identity is authoritative: distinct File objects are distinct files, even
+  // when name and size happen to match (two different report.pdf uploads).
+  if (item.source !== undefined) return item.source === file;
+  // Identity is unavailable for items created from bare metadata; only then
+  // fall back to name+size+lastModified, and never to name+size alone.
+  if (item.lastModified === undefined || file.lastModified === undefined) return false;
+  return item.name === file.name && item.size === file.size && item.lastModified === file.lastModified;
+}
+
+/**
+ * Append new files, skipping only true re-selections of the same file object
+ * and respecting count/size caps. Distinct files with the same name and size
+ * are kept; duplicate archive entry names are handled when the ZIP is built.
+ */
 export function addZipItems(
   existing: ZipItem[],
   incoming: Array<{ id: string; file: ZipInputFileLike }>,
@@ -78,7 +95,8 @@ export function addZipItems(
       errors.push(check.error);
       continue;
     }
-    if (items.some((item) => item.name === file.name && item.size === file.size)) {
+    if (items.some((item) => isSameZipFile(item, file))) {
+      warnings.push(`${file.name} is already in the list, so it was skipped.`);
       continue;
     }
     if (total + file.size > MAX_ZIP_TOTAL_BYTES) {
@@ -86,7 +104,9 @@ export function addZipItems(
       break;
     }
     if (check.warning) warnings.push(check.warning);
-    items.push({ id, name: file.name, size: file.size, type: file.type });
+    const item: ZipItem = { id, name: file.name, size: file.size, type: file.type, source: file };
+    if (file.lastModified !== undefined) item.lastModified = file.lastModified;
+    items.push(item);
     total += file.size;
   }
 

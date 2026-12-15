@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replaceText } from './logic';
+import { MAX_FIND_REPLACE_BYTES, replaceText } from './logic';
 
 const base = { regex: false, flags: '', replacement: 'X' };
 
@@ -43,5 +43,12 @@ describe('find and replace', () => {
   it('reports invalid regex and handles empty search', () => {
     expect(replaceText('abc', '(', { ...base, regex: true }).ok).toBe(false);
     expect(replaceText('abc', '', base)).toEqual({ ok: true, output: 'abc', count: 0 });
+  });
+
+  it('caps oversized text before replacing', () => {
+    const result = replaceText('a'.repeat(MAX_FIND_REPLACE_BYTES + 1), 'a', base);
+    expect(result.ok).toBe(false);
+    expect(result.count).toBe(0);
+    expect(result.error).toContain('1 MB');
   });
 });

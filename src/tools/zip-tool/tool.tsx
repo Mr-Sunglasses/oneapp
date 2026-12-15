@@ -73,6 +73,7 @@ export default function ZipToolTool() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [archiveResult, setArchiveResult] = useState<ArchiveResult | null>(null);
+  const [renamedEntries, setRenamedEntries] = useState<Array<{ from: string; to: string }>>([]);
 
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [extractFileError, setExtractFileError] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export default function ZipToolTool() {
     setCreating(false);
     setCreateError(null);
     setArchiveResult(null);
+    setRenamedEntries([]);
 
     const incoming = files.map((file) => {
       itemSequence += 1;
@@ -115,10 +117,7 @@ export default function ZipToolTool() {
       filesMapRef.current.set(id, file);
       return { id, file };
     });
-    const merged = addZipItems(
-      items.map(({ id, name, size, type }) => ({ id, name, size, type })),
-      incoming,
-    );
+    const merged = addZipItems(items, incoming);
     const keptIds = new Set(merged.items.map((item) => item.id));
     for (const id of [...filesMapRef.current.keys()]) {
       if (incoming.some((entry) => entry.id === id) && !keptIds.has(id)) filesMapRef.current.delete(id);
@@ -136,12 +135,14 @@ export default function ZipToolTool() {
     filesMapRef.current.delete(id);
     setItems((current) => removeZipItem(current, id));
     setArchiveResult(null);
+    setRenamedEntries([]);
     setCreateError(null);
   };
 
   const moveItem = (id: string, direction: -1 | 1) => {
     setItems((current) => moveZipItem(current, id, direction));
     setArchiveResult(null);
+    setRenamedEntries([]);
     setCreateError(null);
   };
 
@@ -151,6 +152,7 @@ export default function ZipToolTool() {
     setCreating(true);
     setCreateError(null);
     setArchiveResult(null);
+    setRenamedEntries([]);
     try {
       const entries: ArchiveEntryInput[] = [];
       for (const item of items) {
@@ -165,6 +167,11 @@ export default function ZipToolTool() {
       if (requestId !== requestRef.current) return;
       const built = createZipArchive(entries, level);
       const blob = new Blob([built.bytes], { type: 'application/zip' });
+      setRenamedEntries(
+        built.entries
+          .map((entry, index) => ({ from: items[index]?.name ?? entry.name, to: entry.name }))
+          .filter((entry) => entry.from !== entry.to),
+      );
       setArchiveResult({ blob, name: DEFAULT_ARCHIVE_NAME, size: blob.size, entries: built.entries });
     } catch {
       if (requestId !== requestRef.current) return;
@@ -315,6 +322,7 @@ export default function ZipToolTool() {
                   onChange={(event) => {
                     setLevel(Number(event.target.value) as CompressionLevel);
                     setArchiveResult(null);
+                    setRenamedEntries([]);
                     setCreateError(null);
                   }}
                   disabled={creating}
@@ -514,6 +522,22 @@ export default function ZipToolTool() {
                     ))}
                   </ul>
                 </div>
+                {renamedEntries.length > 0 ? (
+                  <p
+                    role="status"
+                    className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+                  >
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">
+                      {renamedEntries.length === 1
+                        ? `A file name was adjusted so ZIP entries stay unique: ${renamedEntries[0]!.from} → ${renamedEntries[0]!.to}.`
+                        : `${renamedEntries.length} file names were adjusted so ZIP entries stay unique: ${renamedEntries
+                            .slice(0, 3)
+                            .map((entry) => `${entry.from} → ${entry.to}`)
+                            .join(', ')}${renamedEntries.length > 3 ? ', …' : ''}.`}
+                    </span>
+                  </p>
+                ) : null}
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   The archive was built on this device. Nothing was uploaded.
                 </p>
