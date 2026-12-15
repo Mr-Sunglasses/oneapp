@@ -13,6 +13,7 @@ test('phone acceptance: paste a link → QR code → share in under 10 seconds',
 
   const started = Date.now();
   await page.goto('/');
+  await expect(page.locator('main[data-app-ready="true"]')).toBeVisible();
   await page.evaluate(() => navigator.clipboard.writeText('https://example.com/oneapp?from=phone'));
 
   // Paste anything from the home screen.

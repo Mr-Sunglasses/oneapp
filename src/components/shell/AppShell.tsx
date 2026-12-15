@@ -39,6 +39,7 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
   const [initialQuery, setInitialQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pwaReady, setPwaReady] = useState(false);
+  const [ready, setReady] = useState(false);
 
   const availableTools = useMemo(() => allTools.filter((tool) => isToolVisible(tool, config)), [config]);
 
@@ -51,6 +52,9 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
   }, []);
 
   useEffect(() => {
+    // Signals to tests that client listeners are attached (mirrors ToolShell's data-tool-ready).
+    setReady(true);
+
     // Open the overlay when launched from the manifest's Search shortcut.
     const url = new URL(window.location.href);
     if (url.searchParams.get('search') === '1') {
@@ -123,7 +127,11 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
           sidebarCollapsed ? 'lg:pl-[4.75rem]' : 'lg:pl-[17rem]',
         )}
       >
-        <main id="main" className="min-h-dvh min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-8">
+        <main
+          id="main"
+          data-app-ready={ready ? 'true' : undefined}
+          className="min-h-dvh min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-8"
+        >
           {children}
         </main>
       </div>
