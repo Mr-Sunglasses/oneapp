@@ -51,6 +51,29 @@ export async function probeAudioFormats(): Promise<AudioFormatCapabilities> {
   return { mp3, ogg, flac };
 }
 
+/**
+ * Reads the container-reported duration from metadata without decoding audio
+ * samples, so over-long files can be rejected before decodeAudioData runs.
+ * Returns null when the format or metadata does not expose a duration.
+ */
+export async function readAudioDurationFromMetadata(file: Blob): Promise<number | null> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const audioTrack = await input.getPrimaryAudioTrack();
+    if (!audioTrack) return null;
+    let duration = await input.getDurationFromMetadata([audioTrack], { skipLiveWait: true });
+    if (duration === null || !Number.isFinite(duration) || duration <= 0) {
+      duration = await audioTrack.getDurationFromMetadata({ skipLiveWait: true });
+    }
+    if (duration === null || !Number.isFinite(duration) || duration <= 0) return null;
+    return duration;
+  } catch {
+    return null;
+  } finally {
+    input.dispose();
+  }
+}
+
 export type CompressedAudioRequest = {
   file: File;
   format: Exclude<AudioFormat, 'wav'>;

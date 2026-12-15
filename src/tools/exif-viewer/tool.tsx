@@ -9,7 +9,6 @@ import {
   formatDimensions,
   formatSizeChange,
   LARGE_IMAGE_BYTES,
-  MAX_STRIP_PIXELS,
   normalizeExif,
   STRIP_FORMATS,
   strippedFilename,
@@ -17,6 +16,7 @@ import {
   type NormalizedMetadata,
   type StripFormat,
 } from './logic';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '@/lib/image-dimensions';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -112,11 +112,25 @@ export default function ExifViewerTool() {
       let width: number | null = null;
       let height: number | null = null;
       try {
+        await assertBlobWithinPixelLimit(file, 'inspect');
         const bitmap = await createImageBitmap(file);
-        width = bitmap.width;
-        height = bitmap.height;
-        bitmap.close();
-      } catch {
+        try {
+          assertWithinPixelLimit(bitmap.width, bitmap.height, 'inspect');
+          width = bitmap.width;
+          height = bitmap.height;
+        } finally {
+          bitmap.close();
+        }
+      } catch (caught) {
+        if (caught instanceof Error && caught.message.includes('too large')) {
+          if (cancelled) return;
+          setParseState({
+            loading: false,
+            metadata: normalizeExif(null, { width, height, type: file.type }),
+            error: caught.message,
+          });
+          return;
+        }
         // Some formats (HEIC on non-Apple browsers) can be read for metadata but not decoded.
       }
 
@@ -172,11 +186,10 @@ export default function ExifViewerTool() {
     setStripping(true);
     setStripError(null);
     try {
+      await assertBlobWithinPixelLimit(file, 'remove metadata');
       const bitmap = await createImageBitmap(file);
       try {
-        if (bitmap.width * bitmap.height > MAX_STRIP_PIXELS) {
-          throw new Error('This image has more than 50 megapixels. Resize it before removing metadata.');
-        }
+        assertWithinPixelLimit(bitmap.width, bitmap.height, 'remove metadata');
         const canvas = document.createElement('canvas');
         canvas.width = bitmap.width;
         canvas.height = bitmap.height;

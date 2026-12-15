@@ -51,7 +51,7 @@ export const MIN_RECT_SIZE = 4;
 /** Phone-safe defaults. Beyond the cap we refuse instead of crashing the tab. */
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const LARGE_IMAGE_BYTES = 12 * 1024 * 1024;
-export const MAX_DECODED_PIXELS = 50_000_000;
+export { MAX_DECODED_PIXELS } from '@/lib/image-dimensions';
 export const MAX_PREVIEW_DIMENSION = 1600;
 
 export type FileLike = { name: string; type: string; size: number };

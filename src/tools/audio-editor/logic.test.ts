@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUDIO_FORMATS,
+  audioDurationLimitMessage,
+  audioFileSizeError,
   audioOutputName,
   channelLabel,
   downsamplePeaks,
@@ -10,9 +12,11 @@ import {
   formatSampleRate,
   formatSecondsInput,
   isAudioFormatAvailable,
+  MAX_AUDIO_DURATION_SECONDS,
   parseTimeInput,
   resolveTrimRange,
   trimToSampleRange,
+  validateAudioDuration,
   validateAudioFile,
 } from './logic';
 
@@ -43,6 +47,34 @@ describe('validateAudioFile', () => {
     const result = validateAudioFile({ name: 'long.mp3', type: 'audio/mpeg', size: 40 * 1024 * 1024 });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.warning).toMatch(/large audio/i);
+  });
+});
+
+describe('audio duration and size limits', () => {
+  it('caps audio duration at 30 minutes and explains the limit', () => {
+    expect(MAX_AUDIO_DURATION_SECONDS).toBe(30 * 60);
+    expect(validateAudioDuration(30 * 60)).toBeNull();
+    expect(validateAudioDuration(1)).toBeNull();
+    expect(validateAudioDuration(0)).toMatch(/empty/i);
+    expect(validateAudioDuration(Number.NaN)).toMatch(/empty/i);
+    expect(validateAudioDuration(30 * 60 + 1)).toBe(audioDurationLimitMessage());
+    expect(validateAudioDuration(30 * 60 + 1)).toContain('longer than 30 minutes');
+  });
+
+  it('formats hour limits too', () => {
+    expect(audioDurationLimitMessage(3600)).toContain('longer than 1 hour');
+    expect(audioDurationLimitMessage(7200)).toContain('longer than 2 hours');
+  });
+
+  it('rejects oversized files before decoding', () => {
+    expect(audioFileSizeError(1024)).toBeNull();
+    expect(audioFileSizeError(101 * 1024 * 1024)).toBe(
+      'That audio file is larger than 100 MB. Trim or compress it first.',
+    );
+    expect(validateAudioFile({ name: 'long.mp3', type: 'audio/mpeg', size: 101 * 1024 * 1024 })).toEqual({
+      ok: false,
+      error: 'That audio file is larger than 100 MB. Trim or compress it first.',
+    });
   });
 });
 

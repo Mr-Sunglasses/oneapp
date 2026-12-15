@@ -1,5 +1,6 @@
 'use client';
 
+import * as Comlink from 'comlink';
 import { AudioLines, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import meta from './meta';
@@ -7,19 +8,19 @@ import {
   AUDIO_ACCEPT,
   AUDIO_FORMATS,
   AUDIO_FORMAT_LIST,
+  audioFileSizeError,
   audioOutputName,
   channelLabel,
   downsamplePeaks,
   editableDuration,
-  encodeWav,
   formatClock,
   formatSampleRate,
   formatSecondsInput,
   isAudioFormatAvailable,
-  MAX_AUDIO_DURATION_SECONDS,
   parseTimeInput,
   resolveTrimRange,
   trimToSampleRange,
+  validateAudioDuration,
   validateAudioFile,
   WAVEFORM_BUCKETS,
   type AudioFormat,
@@ -58,6 +59,10 @@ type FormatCapabilities = {
   mp3: boolean;
   ogg: boolean;
   flac: boolean;
+};
+
+type WavEncoderWorkerApi = {
+  encodeWav(channels: Float32Array[], sampleRate: number): Promise<ArrayBuffer>;
 };
 
 function isNamedError(value: unknown, name: string): value is Error {
@@ -137,6 +142,8 @@ export default function AudioEditorTool() {
   const inspectRef = useRef(0);
   const generateRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const encoderWorkerRef = useRef<Worker | null>(null);
+  const encoderApiRef = useRef<Comlink.Remote<WavEncoderWorkerApi> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -160,7 +167,20 @@ export default function AudioEditorTool() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      encoderApiRef.current?.[Comlink.releaseProxy]?.();
+      encoderWorkerRef.current?.terminate();
+      encoderWorkerRef.current = null;
+      encoderApiRef.current = null;
     };
+  }, []);
+
+  const getWavEncoder = useCallback(() => {
+    if (!encoderApiRef.current) {
+      const worker = new Worker(new URL('./worker.ts', import.meta.url));
+      encoderWorkerRef.current = worker;
+      encoderApiRef.current = Comlink.wrap<WavEncoderWorkerApi>(worker);
+    }
+    return encoderApiRef.current;
   }, []);
 
   useEffect(() => {
@@ -199,17 +219,37 @@ export default function AudioEditorTool() {
         if (typeof AudioContext === 'undefined') {
           throw new Error('Web Audio is not available.');
         }
+        // Defensive size cap before reading/decoding the whole file into memory.
+        const sizeError = audioFileSizeError(file.size);
+        if (sizeError) {
+          setFileError(sizeError);
+          return;
+        }
+        // When the container exposes its duration, reject over-long files before
+        // decodeAudioData allocates the full PCM buffer.
+        let containerDuration: number | null = null;
+        try {
+          const engine = await import('./engine');
+          containerDuration = await engine.readAudioDurationFromMetadata(file);
+        } catch {
+          containerDuration = null;
+        }
+        if (cancelled || request !== inspectRef.current) return;
+        if (containerDuration !== null) {
+          const metadataError = validateAudioDuration(containerDuration);
+          if (metadataError) {
+            setFileError(metadataError);
+            return;
+          }
+        }
         context = new AudioContext();
         const data = await file.arrayBuffer();
         const buffer = await context.decodeAudioData(data);
         if (cancelled || request !== inspectRef.current) return;
         const duration = buffer.duration;
-        if (!Number.isFinite(duration) || duration <= 0) {
-          setFileError('This audio file is empty or has no playable duration.');
-          return;
-        }
-        if (duration > MAX_AUDIO_DURATION_SECONDS) {
-          setFileError('This audio is longer than 2 hours. Trim it first or choose a shorter file.');
+        const durationError = validateAudioDuration(duration);
+        if (durationError) {
+          setFileError(durationError);
           return;
         }
         const maxEnd = editableDuration(duration);
@@ -336,8 +376,16 @@ export default function AudioEditorTool() {
         if (range.endSample <= range.startSample) {
           throw new Error('The selected range is too short.');
         }
-        const channels = Array.from({ length: decoded.channels }, (_, index) => decoded.buffer.getChannelData(index));
-        const buffer = encodeWav(channels, decoded.sampleRate, range.startSample, range.endSample);
+        // Copy only the selected trim range, then transfer those buffers to the
+        // worker so the original decoded channels stay reusable in the UI.
+        const channels = Array.from({ length: decoded.channels }, (_, index) =>
+          decoded.buffer.getChannelData(index).slice(range.startSample, range.endSample),
+        );
+        const buffer = await getWavEncoder().encodeWav(
+          Comlink.transfer(channels, channels.map((channel) => channel.buffer as ArrayBuffer)),
+          decoded.sampleRate,
+        );
+        if (request !== generateRef.current) return;
         mime = AUDIO_FORMATS.wav.mime;
         blob = new Blob([buffer], { type: mime });
       } else {

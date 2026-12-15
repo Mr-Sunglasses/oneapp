@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '../../lib/image-dimensions';
 import { IMAGE_FORMATS, clampQuality, type ImageFormat } from './logic';
 
 type ConvertOptions = {
@@ -47,20 +48,14 @@ async function loadCodec(wasmBase: string, jsFile: string): Promise<AvifModule> 
   return loading;
 }
 
-const MAX_DECODED_PIXELS = 50_000_000;
-
-function assertWithinPixelLimit(width: number, height: number): void {
-  if (width <= 0 || height <= 0) throw new Error('Image has no pixels.');
-  if (width * height > MAX_DECODED_PIXELS) {
-    throw new Error(`Image is too large to convert (${width} × ${height} pixels; limit is 50 megapixels).`);
-  }
-}
-
 async function decodeToImageData(file: File, wasmBase: string): Promise<{ data: ImageData; width: number; height: number }> {
+  // Reject decompression bombs from PNG/JPEG/WebP/GIF/AVIF headers before any
+  // browser or libavif decoder allocates pixel buffers.
+  await assertBlobWithinPixelLimit(file, 'convert');
   try {
     const bitmap = await createImageBitmap(file);
     try {
-      assertWithinPixelLimit(bitmap.width, bitmap.height);
+      assertWithinPixelLimit(bitmap.width, bitmap.height, 'convert');
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
@@ -77,7 +72,7 @@ async function decodeToImageData(file: File, wasmBase: string): Promise<{ data: 
       const decoder = await loadCodec(wasmBase, 'avif_dec.js');
       const decoded = decoder.decode(await file.arrayBuffer(), 8);
       if (decoded && decoded.data && decoded.width > 0) {
-        assertWithinPixelLimit(decoded.width, decoded.height);
+        assertWithinPixelLimit(decoded.width, decoded.height, 'convert');
         return { data: decoded, width: decoded.width, height: decoded.height };
       }
     }
