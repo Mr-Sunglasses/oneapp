@@ -96,9 +96,11 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}-${{ matrix.browser }}
       - name: Install Playwright browser and system dependencies
         if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
         run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
       - name: Install Playwright system dependencies (cached browser)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 10
         run: pnpm exec playwright install-deps ${{ matrix.browser }}
       - name: Cache Next.js build cache
         uses: actions/cache@v6
