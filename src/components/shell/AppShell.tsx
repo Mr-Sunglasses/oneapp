@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { SIDEBAR_KEY, Sidebar } from '@/components/shell/Sidebar';
 import { BottomNav } from '@/components/shell/BottomNav';
 import { ShellContext, type ShellContextValue } from '@/components/shell/ShellContext';
+import { NavigationProgressProvider } from '@/components/shell/NavigationProgress';
 
 // Search (Base UI dialog) and the PWA manager are not needed for first paint or
 // hydration: load them on demand / when the browser is idle to keep phones fast.
@@ -114,38 +115,40 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
 
   return (
     <ShellContext.Provider value={contextValue}>
-      <a
-        href="#main"
-        className="sr-only z-[70] rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-      >
-        Skip to content
-      </a>
-      <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
-      <div
-        className={cn(
-          'min-h-dvh min-w-0 transition-[padding] duration-200',
-          sidebarCollapsed ? 'lg:pl-[4.75rem]' : 'lg:pl-[17rem]',
-        )}
-      >
-        <main
-          id="main"
-          data-app-ready={ready ? 'true' : undefined}
-          className="min-h-dvh min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-8"
+      <NavigationProgressProvider>
+        <a
+          href="#main"
+          className="sr-only z-[70] rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
-          {children}
-        </main>
-      </div>
-      <BottomNav searchOpen={searchOpen} />
-      {searchMounted ? (
-        <SearchOverlay
-          open={searchOpen}
-          onOpenChange={onSearchOpenChange}
-          tools={availableTools}
-          initialQuery={initialQuery}
-          onInitialQueryConsumed={consumeInitialQuery}
-        />
-      ) : null}
-      {pwaReady ? <PwaManager basePath={config.basePath} buildId={config.buildId} /> : null}
+          Skip to content
+        </a>
+        <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+        <div
+          className={cn(
+            'min-h-dvh min-w-0 transition-[padding] duration-200',
+            sidebarCollapsed ? 'lg:pl-[4.75rem]' : 'lg:pl-[17rem]',
+          )}
+        >
+          <main
+            id="main"
+            data-app-ready={ready ? 'true' : undefined}
+            className="min-h-dvh min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-8"
+          >
+            {children}
+          </main>
+        </div>
+        <BottomNav searchOpen={searchOpen} />
+        {searchMounted ? (
+          <SearchOverlay
+            open={searchOpen}
+            onOpenChange={onSearchOpenChange}
+            tools={availableTools}
+            initialQuery={initialQuery}
+            onInitialQueryConsumed={consumeInitialQuery}
+          />
+        ) : null}
+        {pwaReady ? <PwaManager basePath={config.basePath} buildId={config.buildId} /> : null}
+      </NavigationProgressProvider>
     </ShellContext.Provider>
   );
 }

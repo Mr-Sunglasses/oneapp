@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { ToolMeta } from '@/tools/_types';
 import { CATEGORIES } from '@/lib/categories';
@@ -7,6 +6,7 @@ import { Logo } from '@/components/shell/Logo';
 import { Badge } from '@/components/ui/badge';
 import { HomeSearch } from '@/components/home/HomeSearch';
 import { ServerToolCard } from '@/components/home/ServerToolCard';
+import { PendingLink } from '@/components/shell/PendingLink';
 
 /**
  * Home screen (server component): search launcher, category tiles and the full
@@ -50,7 +50,7 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
           {categoryGroups.map(({ category, tools: categoryTools }) => {
             const Icon = category.icon;
             return (
-              <Link
+              <PendingLink
                 key={category.id}
                 href={`/c/${category.id}`}
                 className="group flex min-h-[5.5rem] min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors hover:border-foreground/25 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring outline-none"
@@ -65,7 +65,7 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
                   </span>
                 </span>
                 <ArrowRight className="size-4 shrink-0 text-muted-foreground/50" aria-hidden="true" />
-              </Link>
+              </PendingLink>
             );
           })}
         </div>
@@ -89,13 +89,13 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
                     <h3 className="truncate text-sm font-semibold text-foreground">{category.name}</h3>
                     <span className="text-xs text-muted-foreground">{categoryTools.length}</span>
                   </div>
-                  <Link
+                  <PendingLink
                     href={`/c/${category.id}`}
                     className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
                   >
                     View category
                     <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </Link>
+                  </PendingLink>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {categoryTools.map((tool) => (

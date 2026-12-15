@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { ChevronRight, ClipboardPaste, Search, Server } from 'lucide-react';
 import type { ToolMeta } from '@/tools/_types';
 import { CATEGORIES } from '@/lib/categories';
@@ -11,6 +12,8 @@ import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { PasteButton } from '@/components/tool/PasteButton';
+import { PendingLink } from '@/components/shell/PendingLink';
+import { useNavigationProgress } from '@/components/shell/NavigationProgress';
 
 const PLANNED_NAMES: Record<string, string> = {
   'url-parser': 'URL parser',
@@ -34,26 +37,28 @@ type SearchOverlayProps = {
   onInitialQueryConsumed?: () => void;
 };
 
+const ROW_CLASS =
+  'flex min-h-16 min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring';
+
 function ResultRow({
   tool,
-  basePath,
-  onActivate,
+  activePath,
+  onClose,
 }: {
   tool: ToolMeta;
-  basePath: string;
-  onActivate: (href: string) => void;
+  activePath: string;
+  onClose: () => void;
 }) {
   const category = CATEGORIES[tool.category];
   const Icon = tool.icon;
   const path = `/t/${tool.slug}`;
   return (
-    <a
-      href={`${basePath}${path}`}
-      onClick={(event) => {
-        event.preventDefault();
-        onActivate(path);
-      }}
-      className="flex min-h-16 min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+    <PendingLink
+      href={path}
+      replace
+      reportOnClick={activePath !== path}
+      onClick={onClose}
+      className={ROW_CLASS}
     >
       <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-lg', category.tile)}>
         <Icon className={cn('size-5', category.iconColor)} aria-hidden="true" />
@@ -64,6 +69,58 @@ function ResultRow({
       </span>
       {tool.runtime !== 'client' ? <Server className="size-4 shrink-0 text-muted-foreground" aria-label="Uses server" /> : null}
       <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+    </PendingLink>
+  );
+}
+
+function PasteRowContent({ name }: { name: string }) {
+  return (
+    <>
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-card text-foreground">
+        <ClipboardPaste className="size-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-foreground">{name}</span>
+        <span className="line-clamp-1 text-xs text-muted-foreground">Use the pasted content without retyping</span>
+      </span>
+      <Badge tone="primary">Open</Badge>
+    </>
+  );
+}
+
+function PasteRowHardReload({
+  slug,
+  name,
+  query,
+  basePath,
+  onHardNavigate,
+}: {
+  slug: string;
+  name: string;
+  query: string;
+  basePath: string;
+  onHardNavigate: (href: string) => void;
+}) {
+  const id = useId();
+  const progress = useNavigationProgress();
+  const [pending, setPending] = useState(false);
+  const href = buildPrefillHref(slug, query.trim());
+  const className =
+    'flex min-h-16 min-w-0 items-center gap-3 rounded-xl bg-muted px-2 py-2 transition-colors outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring';
+  return (
+    <a
+      href={`${basePath}${href}`}
+      onClick={(event) => {
+        event.preventDefault();
+        setPending(true);
+        progress?.reportPending(id, true);
+        onHardNavigate(href);
+      }}
+      aria-busy={pending || undefined}
+      data-link-pending={pending ? 'true' : undefined}
+      className={cn(className, pending && 'opacity-60')}
+    >
+      <PasteRowContent name={name} />
     </a>
   );
 }
@@ -74,14 +131,18 @@ function PasteRow({
   query,
   live,
   basePath,
-  onActivate,
+  activePath,
+  onCloseForReplacement,
+  onHardNavigate,
 }: {
   slug: string;
   name: string;
   query: string;
   live: boolean;
   basePath: string;
-  onActivate: (href: string) => void;
+  activePath: string;
+  onCloseForReplacement: () => void;
+  onHardNavigate: (href: string) => void;
 }) {
   if (!live) {
     return (
@@ -97,25 +158,21 @@ function PasteRow({
       </div>
     );
   }
+  const targetPath = `/t/${slug}`;
+  if (activePath === targetPath) {
+    return <PasteRowHardReload slug={slug} name={name} query={query} basePath={basePath} onHardNavigate={onHardNavigate} />;
+  }
   const href = buildPrefillHref(slug, query.trim());
   return (
-    <a
-      href={`${basePath}${href}`}
-      onClick={(event) => {
-        event.preventDefault();
-        onActivate(href);
-      }}
+    <PendingLink
+      href={href}
+      replace
+      reportOnClick
+      onClick={onCloseForReplacement}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-xl bg-muted px-2 py-2 transition-colors outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-card text-foreground">
-        <ClipboardPaste className="size-5" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold text-foreground">{name}</span>
-        <span className="line-clamp-1 text-xs text-muted-foreground">Use the pasted content without retyping</span>
-      </span>
-      <Badge tone="primary">Open</Badge>
-    </a>
+      <PasteRowContent name={name} />
+    </PendingLink>
   );
 }
 
@@ -129,8 +186,15 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
   const inputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
   const dismissThenRef = useRef<((action: () => void) => void) | null>(null);
+  const closeReplacedRef = useRef<(() => void) | null>(null);
   const registerDismissThen = useCallback((fn: ((action: () => void) => void) | null) => {
     dismissThenRef.current = fn;
+  }, []);
+  const registerCloseReplaced = useCallback((fn: (() => void) | null) => {
+    closeReplacedRef.current = fn;
+  }, []);
+  const closeForReplacement = useCallback(() => {
+    closeReplacedRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -162,6 +226,11 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
   }, [open]);
 
   const { config } = useShell();
+  const pathname = usePathname();
+  const activePath =
+    config.basePath && pathname.startsWith(config.basePath)
+      ? pathname.slice(config.basePath.length) || '/'
+      : pathname;
   const analysis = useMemo(() => analyzePasted(query), [query]);
   const results = useMemo(() => searchTools(tools, query, 40), [tools, query]);
   const liveSlugs = useMemo(() => new Set(tools.map((tool) => tool.slug)), [tools]);
@@ -174,8 +243,8 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
       }))
     : [];
 
-  const navigate = (href: string) => {
-    // A full document load is deliberate: the target may be the same tool with
+  const navigateHard = (href: string) => {
+    // A full document load is deliberate when the target is the same tool with
     // a new #i= prefill, which needs a fresh mount to read the hash.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     const action = () => window.location.assign(`${config.basePath}${href}`);
@@ -191,6 +260,7 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
       description="Find a tool or paste anything."
       fullscreenOnMobile
       registerDismissThen={registerDismissThen}
+      registerCloseReplaced={registerCloseReplaced}
       className="md:w-[min(92vw,40rem)]"
     >
       <div className="sticky top-0 z-10 border-b border-border bg-card px-4 pt-3 pb-3">
@@ -233,7 +303,15 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
             </h3>
             <div className="space-y-1">
               {pasteRows.map((row) => (
-                <PasteRow key={row.slug} {...row} query={query} basePath={config.basePath} onActivate={navigate} />
+                <PasteRow
+                  key={row.slug}
+                  {...row}
+                  query={query}
+                  basePath={config.basePath}
+                  activePath={activePath}
+                  onCloseForReplacement={closeForReplacement}
+                  onHardNavigate={navigateHard}
+                />
               ))}
             </div>
           </section>
@@ -253,7 +331,7 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
             </h3>
             <div className="space-y-0.5">
               {results.map((tool) => (
-                <ResultRow key={tool.slug} tool={tool} basePath={config.basePath} onActivate={navigate} />
+                <ResultRow key={tool.slug} tool={tool} activePath={activePath} onClose={closeForReplacement} />
               ))}
             </div>
           </section>

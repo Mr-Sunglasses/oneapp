@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Home,
@@ -14,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { useShell } from '@/components/shell/ShellContext';
 import { Logo } from '@/components/shell/Logo';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
+import { PendingLink } from '@/components/shell/PendingLink';
 
 const SIDEBAR_KEY = 'oneapp:v1:sidebar-collapsed';
 
@@ -101,7 +101,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             const Icon = item.icon;
             const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
-              <Link
+              <PendingLink
                 key={item.href}
                 href={item.href}
                 aria-label={item.label}
@@ -114,7 +114,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               >
                 <Icon className={cn('size-[18px] shrink-0', !active && 'text-muted-foreground')} aria-hidden="true" />
                 {collapsed ? null : <span>{item.label}</span>}
-              </Link>
+              </PendingLink>
             );
           })}
         </nav>
@@ -129,7 +129,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             const Icon = category.icon;
             const active = pathname === `/c/${category.id}`;
             return (
-              <Link
+              <PendingLink
                 key={category.id}
                 href={`/c/${category.id}`}
                 aria-label={category.name}
@@ -143,7 +143,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               >
                 <Icon className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
                 {collapsed ? null : <span className="truncate">{category.name}</span>}
-              </Link>
+              </PendingLink>
             );
           })}
         </nav>

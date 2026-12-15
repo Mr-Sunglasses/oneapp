@@ -17,6 +17,8 @@ type ResponsiveDialogProps = {
   className?: string;
   /** Lets the owner close the sheet, pop its history entry, then navigate. */
   registerDismissThen?: (fn: ((action: () => void) => void) | null) => void;
+  /** Lets the owner close the sheet when a Link navigation replaces its history entry. */
+  registerCloseReplaced?: (fn: (() => void) | null) => void;
 };
 
 /**
@@ -33,14 +35,21 @@ export function ResponsiveDialog({
   fullscreenOnMobile = false,
   className,
   registerDismissThen,
+  registerCloseReplaced,
 }: ResponsiveDialogProps) {
-  const { dismissThen } = useBackDismiss(open, () => onOpenChange(false));
+  const { dismissThen, closeForReplacement } = useBackDismiss(open, () => onOpenChange(false));
 
   useEffect(() => {
     if (!registerDismissThen) return;
     registerDismissThen(dismissThen);
     return () => registerDismissThen(null);
   }, [dismissThen, registerDismissThen]);
+
+  useEffect(() => {
+    if (!registerCloseReplaced) return;
+    registerCloseReplaced(closeForReplacement);
+    return () => registerCloseReplaced(null);
+  }, [closeForReplacement, registerCloseReplaced]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>

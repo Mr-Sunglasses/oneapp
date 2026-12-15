@@ -1,9 +1,9 @@
-import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { PendingLink } from '@/components/shell/PendingLink';
 
 export function Logo({ compact = false, className }: { compact?: boolean; className?: string }) {
   return (
-    <Link
+    <PendingLink
       href="/"
       aria-label="OneApp"
       className={cn(
@@ -18,6 +18,6 @@ export function Logo({ compact = false, className }: { compact?: boolean; classN
         <span className="rounded-[2px] bg-background" />
       </span>
       {compact ? null : <span className="text-[1.05rem] font-semibold tracking-tight text-foreground">OneApp</span>}
-    </Link>
+    </PendingLink>
   );
 }
