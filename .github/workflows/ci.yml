@@ -44,17 +44,36 @@ jobs:
       - run: pnpm check:budget
 
   e2e:
-    name: Playwright (${{ matrix.project }})
+    name: Playwright (${{ matrix.label }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - project: desktop
+            label: desktop 1/2
+            slug: desktop-1of2
+            shard: --shard=1/2
+            browser: chromium-headless-shell
+          - project: desktop
+            label: desktop 2/2
+            slug: desktop-2of2
+            shard: --shard=2/2
             browser: chromium-headless-shell
           - project: phone-chromium
+            label: phone-chromium
+            slug: phone-chromium
+            shard: ""
             browser: chromium-headless-shell
           - project: phone-webkit
+            label: phone-webkit 1/2
+            slug: phone-webkit-1of2
+            shard: --shard=1/2
+            browser: webkit
+          - project: phone-webkit
+            label: phone-webkit 2/2
+            slug: phone-webkit-2of2
+            shard: --shard=2/2
             browser: webkit
     steps:
       - uses: actions/checkout@v7
@@ -90,14 +109,14 @@ jobs:
             next-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
       - name: Run Playwright
-        run: pnpm exec playwright test --project=${{ matrix.project }}
+        run: pnpm exec playwright test --project=${{ matrix.project }} ${{ matrix.shard }}
         env:
           CI: "true"
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.slug }}
           path: |
             playwright-report
             test-results
