@@ -1,20 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function openTool(page: Page, slug: string, heading: string) {
-  await page.goto(`/t/${slug}`);
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-  await expect(page.getByText('Loading tool…')).toHaveCount(0);
-  await page.locator('[data-tool-ready="true"]').waitFor({ timeout: 20_000 });
-}
+import { expect, test } from '@playwright/test';
+import { activeTool, openTool } from './helpers';
 
 test.describe('Phase 4 server + storage flows', () => {
   test('encrypted pastebin creates an expiring link that decrypts to the plaintext', async ({ page, context, baseURL }) => {
     const unique = `Phase 4 secret ${Date.now()} ${Math.random().toString(36).slice(2)}`;
-    await openTool(page, 'encrypted-pastebin', 'Encrypted pastebin (expiring)');
-    await page.locator('#paste-text').fill(unique);
-    await page.getByRole('button', { name: 'Create encrypted paste' }).click();
+    const tool = await openTool(page, 'encrypted-pastebin', 'Encrypted pastebin (expiring)');
+    await tool.locator('#paste-text').fill(unique);
+    await tool.getByRole('button', { name: 'Create encrypted paste' }).click();
 
-    const linkParagraph = page.locator('section[aria-label="Share link"] p.font-mono');
+    const linkParagraph = tool.locator('section[aria-label="Share link"] p.font-mono');
     await expect(linkParagraph).toContainText(/\/t\/encrypted-pastebin#[0-9a-f-]+\.[A-Za-z0-9_-]+/, { timeout: 15_000 });
     const link = (await linkParagraph.textContent())?.trim() ?? '';
     expect(link).toMatch(/^https?:\/\//);
@@ -37,11 +31,12 @@ test.describe('Phase 4 server + storage flows', () => {
     const reader = await context.newPage();
     try {
       await reader.goto(link);
-      await reader.locator('[data-tool-ready="true"]').waitFor({ timeout: 20_000 });
-      const decrypted = reader.getByLabel('Decrypted paste text');
+      const readerTool = activeTool(reader);
+      await readerTool.waitFor({ timeout: 20_000 });
+      const decrypted = readerTool.getByLabel('Decrypted paste text');
       await expect(decrypted).toHaveValue(unique, { timeout: 15_000 });
-      await expect(reader.getByRole('button', { name: 'Copy text' })).toBeVisible();
-      await expect(reader.getByRole('button', { name: 'Download .txt' })).toBeVisible();
+      await expect(readerTool.getByRole('button', { name: 'Copy text' })).toBeVisible();
+      await expect(readerTool.getByRole('button', { name: 'Download .txt' })).toBeVisible();
     } finally {
       await reader.close();
     }
@@ -49,11 +44,11 @@ test.describe('Phase 4 server + storage flows', () => {
 
   test('URL shortener creates a short link that redirects and 404s for unknown codes', async ({ page, baseURL }) => {
     const target = `${baseURL}/t/case-converter`;
-    await openTool(page, 'url-shortener', 'URL shortener');
-    await page.locator('#url-shortener-url').fill(target);
-    await page.getByRole('button', { name: 'Shorten URL' }).click();
+    const tool = await openTool(page, 'url-shortener', 'URL shortener');
+    await tool.locator('#url-shortener-url').fill(target);
+    await tool.getByRole('button', { name: 'Shorten URL' }).click();
 
-    const linkParagraph = page.locator('section[aria-label="Short link"] p.font-mono');
+    const linkParagraph = tool.locator('section[aria-label="Short link"] p.font-mono');
     await expect(linkParagraph).toContainText(/\/s\/[A-Za-z0-9]{4,16}$/, { timeout: 15_000 });
     const shortUrl = (await linkParagraph.textContent())?.trim() ?? '';
     expect(new URL(shortUrl).pathname).toMatch(/^\/s\/[A-Za-z0-9]{4,16}$/);
@@ -72,17 +67,17 @@ test.describe('Phase 4 server + storage flows', () => {
     const buffer = Buffer.from(content, 'utf8');
     const filename = `phase4-${testInfo.project.name}.txt`;
 
-    await openTool(page, 'file-drop', 'Expiring file drop');
-    await page.locator('input[type="file"]').setInputFiles({
+    const tool = await openTool(page, 'file-drop', 'Expiring file drop');
+    await tool.locator('input[type="file"]').setInputFiles({
       name: filename,
       mimeType: 'text/plain',
       buffer,
     });
-    await expect(page.getByText(filename)).toBeVisible();
-    await expect(page.locator('#file-drop-expiry')).toHaveValue('24');
-    await page.getByRole('button', { name: 'Upload file' }).click();
+    await expect(tool.getByText(filename)).toBeVisible();
+    await expect(tool.locator('#file-drop-expiry')).toHaveValue('24');
+    await tool.getByRole('button', { name: 'Upload file' }).click();
 
-    const linkParagraph = page.locator('section[aria-label="Download link"] p.font-mono');
+    const linkParagraph = tool.locator('section[aria-label="Download link"] p.font-mono');
     await expect(linkParagraph).toContainText(/\/f\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, {
       timeout: 15_000,
     });

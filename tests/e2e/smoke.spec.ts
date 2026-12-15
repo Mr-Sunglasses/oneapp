@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { tools } from '../../src/tools/registry';
+import { activeTool } from './helpers';
 
 /** Generated from the registry, so every newly added tool joins the smoke suite automatically. */
 const TOOLS = tools.map((tool) => ({ slug: tool.slug, name: tool.name }));
@@ -80,9 +81,9 @@ for (const tool of TOOLS) {
     });
 
     await page.goto(`/t/${tool.slug}`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { level: 1, name: tool.name })).toBeVisible();
-    await expect(page.getByText('Loading tool…')).toHaveCount(0);
-    await page.locator('[data-tool-ready="true"]').waitFor({ timeout: 20_000 });
+    const active = activeTool(page);
+    await active.waitFor({ timeout: 20_000 });
+    await expect(active.getByRole('heading', { level: 1, name: tool.name })).toBeVisible();
     // Wait for load/fonts and pending effects instead of a fixed delay.
     await expect
       .poll(

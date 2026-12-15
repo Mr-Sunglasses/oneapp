@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { activeTool } from './helpers';
 
 /**
  * Phase 1 acceptance test (plan section 9): "on a phone, paste a link, get a
@@ -26,16 +27,17 @@ test('phone acceptance: paste a link → QR code → share in under 10 seconds',
   await qrLink.click();
 
   await expect(page).toHaveURL(/\/t\/qr-code-generator#i=/);
-  await expect(page.locator('[data-tool-ready="true"]')).toHaveCount(1, { timeout: 20_000 });
-  await expect(page.getByRole('textbox', { name: /Link or text/ })).toHaveValue('https://example.com/oneapp?from=phone');
-  const image = page.getByRole('img', { name: 'Generated QR code' });
+  const tool = activeTool(page);
+  await expect(tool).toHaveCount(1, { timeout: 20_000 });
+  await expect(tool.getByRole('textbox', { name: /Link or text/ })).toHaveValue('https://example.com/oneapp?from=phone');
+  const image = tool.getByRole('img', { name: 'Generated QR code' });
   await expect(image).toBeVisible({ timeout: 10_000 });
   await expect.poll(async () => image.evaluate((node) => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0), { timeout: 10_000 }).toBe(true);
 
   // Share: on a real phone this opens the system sheet; headless falls back to the PNG download.
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 10_000 }),
-    page.getByRole('button', { name: 'Share', exact: true }).click(),
+    tool.getByRole('button', { name: 'Share', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('qr-code.png');
 

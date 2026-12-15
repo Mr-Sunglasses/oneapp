@@ -2,7 +2,6 @@
 
 import { toolComponents } from '@/tools/loaders.client';
 import { useShell } from '@/components/shell/ShellContext';
-import { ToolLoading } from '@/components/tool/ToolLoading';
 
 /** Renders the lazily loaded tool chunk. */
 export function ToolPageClient({ slug }: { slug: string }) {
@@ -30,5 +29,3 @@ export function ToolPageClient({ slug }: { slug: string }) {
     </div>
   );
 }
-
-export { ToolLoading };

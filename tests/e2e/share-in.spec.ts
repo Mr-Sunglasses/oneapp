@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { activeTool } from './helpers';
 
 /**
  * Verifies the Phase 2 POST Web Share Target flow end to end in a production
@@ -46,11 +47,13 @@ test('shared images and PDFs flow through the service worker into the tools', as
   );
 
   await page.goto(`/t/merge-pdf?shareIn=${shareId}`);
-  await page.locator('[data-tool-ready="true"]').waitFor({ timeout: 20_000 });
-  await expect(page.getByText('document.pdf').first()).toBeVisible();
-  await expect(page.getByText(/Loaded document\.pdf from the share sheet/)).toBeVisible();
+  const mergeTool = activeTool(page);
+  await mergeTool.waitFor({ timeout: 20_000 });
+  await expect(mergeTool.getByText('document.pdf').first()).toBeVisible();
+  await expect(mergeTool.getByText(/Loaded document\.pdf from the share sheet/)).toBeVisible();
 
   await page.goto(`/t/image-converter?shareIn=${shareId}`);
-  await page.locator('[data-tool-ready="true"]').waitFor({ timeout: 20_000 });
-  await expect(page.getByText(/Loaded screenshot\.png from the share sheet/)).toBeVisible();
+  const imageTool = activeTool(page);
+  await imageTool.waitFor({ timeout: 20_000 });
+  await expect(imageTool.getByText(/Loaded screenshot\.png from the share sheet/)).toBeVisible();
 });
