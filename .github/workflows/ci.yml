@@ -82,7 +82,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - uses: browser-actions/setup-chrome@v1
+      - uses: browser-actions/setup-chrome@v2
         id: chrome
       - name: Run Lighthouse CI
         run: pnpm dlx @lhci/cli@0.17.0 autorun --collect.settings.chromeFlags="--no-sandbox --headless=new"
