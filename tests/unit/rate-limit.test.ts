@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DOWNLOAD_CONCURRENCY,
+  DOWNLOAD_RATE_LIMIT_PER_MIN,
+  getDownloadRateLimiter,
   getLoginRateLimiter,
   getRateLimiter,
   LOGIN_RATE_LIMIT_PER_MIN,
@@ -78,6 +81,41 @@ describe('getLoginRateLimiter', () => {
       }
     } finally {
       login.reset();
+      shared.reset();
+    }
+  });
+});
+
+describe('getDownloadRateLimiter', () => {
+  it('is a dedicated per-IP download limiter with its own concurrency cap', () => {
+    const downloads = getDownloadRateLimiter();
+    const shared = getRateLimiter(60, 1000, 10);
+    downloads.reset();
+    shared.reset();
+    try {
+      expect(DOWNLOAD_RATE_LIMIT_PER_MIN).toBe(120);
+      expect(DOWNLOAD_CONCURRENCY).toBe(8);
+      expect(getDownloadRateLimiter()).toBe(downloads);
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        expect(downloads.consume('203.0.113.5').ok).toBe(true);
+      }
+      const blocked = downloads.consume('203.0.113.5');
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+      expect(downloads.consume('203.0.113.6').ok).toBe(true);
+
+      const releases = Array.from({ length: DOWNLOAD_CONCURRENCY }, () => downloads.enter());
+      expect(releases.every(Boolean)).toBe(true);
+      expect(downloads.enter()).toBeNull();
+      for (const release of releases) release?.();
+      expect(downloads.enter()).not.toBeNull();
+
+      // Server-tool bucket untouched by download attempts.
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        expect(shared.consume('203.0.113.5').ok).toBe(true);
+      }
+    } finally {
+      downloads.reset();
       shared.reset();
     }
   });

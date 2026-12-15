@@ -5,7 +5,14 @@ import type { ServerConfig } from '@/lib/server/config';
 export { safeNext, safeNextPath } from '@/lib/server/next-path';
 
 export const SESSION_COOKIE = 'oneapp_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+export const DEFAULT_SESSION_VERSION = '1';
+const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+
+function normalizeSessionVersion(value: unknown): string {
+  if (typeof value === 'string') return value.trim() || DEFAULT_SESSION_VERSION;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return DEFAULT_SESSION_VERSION;
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -67,16 +74,31 @@ export async function verifyPassword(password: string, stored: string): Promise<
   }
 }
 
-export async function createSessionToken(secret: string, ttlSeconds = SESSION_TTL_SECONDS): Promise<string> {
+export async function createSessionToken(
+  secret: string,
+  ttlSeconds = DEFAULT_SESSION_TTL_SECONDS,
+  sessionVersion = DEFAULT_SESSION_VERSION,
+): Promise<string> {
   if (!secret) throw new Error('SESSION_SECRET is required in password mode');
   const payload = toBase64Url(
-    new TextEncoder().encode(JSON.stringify({ sub: 'owner', exp: Math.floor(Date.now() / 1000) + ttlSeconds, v: 1 })),
+    new TextEncoder().encode(
+      JSON.stringify({
+        sub: 'owner',
+        exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+        v: 1,
+        sv: normalizeSessionVersion(sessionVersion),
+      }),
+    ),
   );
   const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(payload));
   return `${payload}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
-export async function verifySessionToken(token: string | undefined, secret: string): Promise<boolean> {
+export async function verifySessionToken(
+  token: string | undefined,
+  secret: string,
+  sessionVersion = DEFAULT_SESSION_VERSION,
+): Promise<boolean> {
   if (!token || !secret) return false;
   const parts = token.split('.');
   if (parts.length !== 2) return false;
@@ -90,8 +112,28 @@ export async function verifySessionToken(token: string | undefined, secret: stri
       new TextEncoder().encode(payload),
     );
     if (!valid) return false;
-    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as { exp?: number; v?: number };
-    return data.v === 1 && typeof data.exp === 'number' && data.exp > Math.floor(Date.now() / 1000);
+    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as {
+      exp?: number;
+      v?: number;
+      sv?: unknown;
+    };
+    const expectedVersion = normalizeSessionVersion(sessionVersion);
+    // Tokens issued before SESSION_VERSION existed had no `sv` field and were
+    // implicitly version "1", so they stay valid until the version is bumped.
+    const tokenVersion =
+      data.sv === undefined
+        ? DEFAULT_SESSION_VERSION
+        : typeof data.sv === 'string'
+          ? data.sv
+          : typeof data.sv === 'number' && Number.isFinite(data.sv)
+            ? String(data.sv)
+            : null;
+    return (
+      data.v === 1 &&
+      tokenVersion === expectedVersion &&
+      typeof data.exp === 'number' &&
+      data.exp > Math.floor(Date.now() / 1000)
+    );
   } catch {
     return false;
   }
@@ -115,7 +157,9 @@ export function readCookie(cookieHeader: string | null, name: string): string | 
 }
 
 export async function isAuthenticated(
-  config: Pick<ServerConfig, 'authMode' | 'authPasswordHash' | 'sessionSecret' | 'proxyAuthHeader'>,
+  config: Pick<ServerConfig, 'authMode' | 'authPasswordHash' | 'sessionSecret' | 'proxyAuthHeader'> & {
+    sessionVersion?: string;
+  },
   headers: Headers,
 ): Promise<boolean> {
   if (config.authMode === 'none') return true;
@@ -126,7 +170,7 @@ export async function isAuthenticated(
   if (config.authMode === 'password') {
     if (!config.sessionSecret) return false;
     const token = readCookie(headers.get('cookie'), SESSION_COOKIE);
-    return verifySessionToken(token, config.sessionSecret);
+    return verifySessionToken(token, config.sessionSecret, config.sessionVersion);
   }
   return false;
 }
@@ -140,12 +184,16 @@ export function authRequired(
   return config.authScope === 'all' || scope === 'server-tool';
 }
 
-export function sessionCookieOptions(secure: boolean, path = '/') {
+export function sessionCookieOptions(
+  secure: boolean,
+  path = '/',
+  ttlSeconds = DEFAULT_SESSION_TTL_SECONDS,
+) {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
     secure,
     path: path || '/',
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ttlSeconds,
   };
 }

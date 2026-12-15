@@ -18,6 +18,8 @@ export type ServerConfig = {
   authScope: AuthScope;
   authPasswordHash: string;
   sessionSecret: string;
+  sessionTtlHours: number;
+  sessionVersion: string;
   proxyAuthHeader: string;
   trustProxyHops: number;
   allowPrivateTargets: boolean;
@@ -28,6 +30,7 @@ export type ServerConfig = {
   dataDir: string;
   pasteMaxBytes: number;
   fileDropMaxBytes: number;
+  fileDropMaxTotalBytes: number;
   logLevel: string;
   basePath: string;
   defaultTheme: ThemePreference;
@@ -127,6 +130,24 @@ export function resetPasswordAuthWarningForTests(): void {
   passwordAuthWarningLogged = false;
 }
 
+let proxyHopsWarningLogged = false;
+
+/** Reset the one-time TRUST_PROXY_HOPS=0 startup warning. For tests only. */
+export function resetProxyHopsWarningForTests(): void {
+  proxyHopsWarningLogged = false;
+}
+
+function warnIfProxyHopsMisconfigured(config: ServerConfig): void {
+  if (proxyHopsWarningLogged || config.trustProxyHops !== 0 || !config.serverTools) return;
+  proxyHopsWarningLogged = true;
+  log(
+    'warn',
+    'TRUST_PROXY_HOPS=0 disables X-Forwarded-For handling, but Next.js does not expose the socket address to route handlers. ' +
+      'All direct clients therefore share one per-IP rate-limit bucket. ' +
+      'Recommended: put a reverse proxy in front of OneApp and set TRUST_PROXY_HOPS to the exact number of proxies (for example TRUST_PROXY_HOPS=1).',
+  );
+}
+
 function warnIfPasswordAuthMisconfigured(config: ServerConfig): void {
   if (passwordAuthWarningLogged || config.authMode !== 'password') return;
   const problems: string[] = [];
@@ -170,6 +191,8 @@ export function getServerConfig(): ServerConfig {
     authScope,
     authPasswordHash: env.AUTH_PASSWORD_HASH ?? '',
     sessionSecret: env.SESSION_SECRET ?? '',
+    sessionTtlHours: intEnv(env.SESSION_TTL_HOURS, 720, 1, 8760),
+    sessionVersion: (env.SESSION_VERSION ?? '').trim() || '1',
     proxyAuthHeader: (env.AUTH_PROXY_HEADER ?? 'Remote-User').trim() || 'Remote-User',
     trustProxyHops: intEnv(env.TRUST_PROXY_HOPS, 1, 0, 10),
     allowPrivateTargets: boolEnv(env.ALLOW_PRIVATE_TARGETS, false),
@@ -180,6 +203,12 @@ export function getServerConfig(): ServerConfig {
     dataDir: env.DATA_DIR?.trim() || '/data',
     pasteMaxBytes: intEnv(env.PASTE_MAX_BYTES, 256 * 1024, 1024, 10 * 1024 * 1024),
     fileDropMaxBytes: intEnv(env.FILEDROP_MAX_BYTES, 25 * 1024 * 1024, 1024, 512 * 1024 * 1024),
+    fileDropMaxTotalBytes: intEnv(
+      env.FILEDROP_MAX_TOTAL_BYTES,
+      1024 * 1024 * 1024,
+      1024 * 1024,
+      1024 * 1024 * 1024 * 1024,
+    ),
     logLevel: (env.LOG_LEVEL ?? 'info').toLowerCase(),
     basePath: normalizeBasePath(env.BASE_PATH),
     defaultTheme,
@@ -187,6 +216,7 @@ export function getServerConfig(): ServerConfig {
     buildId: env.APP_BUILD_ID ?? 'dev',
   };
   warnIfPasswordAuthMisconfigured(config);
+  warnIfProxyHopsMisconfigured(config);
   return config;
 }
 

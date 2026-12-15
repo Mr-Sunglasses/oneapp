@@ -66,12 +66,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Incorrect password' }, { status: 401 });
   }
 
-  const token = await createSessionToken(config.sessionSecret);
+  const sessionTtlSeconds = config.sessionTtlHours * 60 * 60;
+  const token = await createSessionToken(config.sessionSecret, sessionTtlSeconds, config.sessionVersion);
   const response = NextResponse.json({ ok: true });
   response.cookies.set(
     SESSION_COOKIE,
     token,
-    sessionCookieOptions(isSecureRequest(request), config.basePath || '/'),
+    sessionCookieOptions(isSecureRequest(request), config.basePath || '/', sessionTtlSeconds),
   );
   return response;
 }

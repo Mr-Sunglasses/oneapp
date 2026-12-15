@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { randomBytes, scryptSync } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync } from 'node:crypto';
 import {
   authRequired,
   createSessionToken,
@@ -21,6 +21,12 @@ function makeHash(password: string): string {
 }
 
 const SECRET = 'test-session-secret-that-is-long-enough';
+
+function signRawPayload(payload: Record<string, unknown>, secret: string): string {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+}
 
 describe('password verification', () => {
   it('accepts the right password and rejects wrong or malformed hashes', async () => {
@@ -66,6 +72,33 @@ describe('session cookies', () => {
     expect(await verifySessionToken(forged, SECRET)).toBe(false);
   });
 
+  it('rejects tokens issued with a different session version', async () => {
+    const tokenV2 = await createSessionToken(SECRET, 60, '2');
+    expect(await verifySessionToken(tokenV2, SECRET, '2')).toBe(true);
+    expect(await verifySessionToken(tokenV2, SECRET)).toBe(false);
+    expect(await verifySessionToken(tokenV2, SECRET, '3')).toBe(false);
+
+    const tokenV1 = await createSessionToken(SECRET, 60);
+    expect(await verifySessionToken(tokenV1, SECRET)).toBe(true);
+    expect(await verifySessionToken(tokenV1, SECRET, '2')).toBe(false);
+  });
+
+  it('keeps legacy tokens without a session version valid for the default version only', async () => {
+    const legacy = signRawPayload(
+      { sub: 'owner', exp: Math.floor(Date.now() / 1000) + 60, v: 1 },
+      SECRET,
+    );
+    expect(await verifySessionToken(legacy, SECRET)).toBe(true);
+    expect(await verifySessionToken(legacy, SECRET, '1')).toBe(true);
+    expect(await verifySessionToken(legacy, SECRET, '2')).toBe(false);
+
+    const malformedVersion = signRawPayload(
+      { sub: 'owner', exp: Math.floor(Date.now() / 1000) + 60, v: 1, sv: null },
+      SECRET,
+    );
+    expect(await verifySessionToken(malformedVersion, SECRET)).toBe(false);
+  });
+
   it('requires a secret to create a token', async () => {
     await expect(createSessionToken('')).rejects.toThrow('SESSION_SECRET');
   });
@@ -84,10 +117,11 @@ describe('session cookies', () => {
     expect(readCookie('oneapp_session=hello%20world', SESSION_COOKIE)).toBe('hello world');
   });
 
-  it('sets cookie options with the configured base path', () => {
+  it('sets cookie options with the configured base path and TTL', () => {
     expect(sessionCookieOptions(true)).toMatchObject({ secure: true, httpOnly: true, path: '/' });
     expect(sessionCookieOptions(false, '/oneapp')).toMatchObject({ secure: false, path: '/oneapp' });
     expect(sessionCookieOptions(false, '')).toMatchObject({ path: '/' });
+    expect(sessionCookieOptions(true, '/', 7200)).toMatchObject({ maxAge: 7200 });
   });
 });
 
@@ -115,5 +149,19 @@ describe('authentication modes', () => {
       ),
     ).toBe(false);
     expect(await isAuthenticated({ ...base, authMode: 'password', sessionSecret: '' }, new Headers({ cookie: `${SESSION_COOKIE}=${token}` }))).toBe(false);
+
+    const tokenV2 = await createSessionToken(SECRET, 60, '2');
+    expect(
+      await isAuthenticated(
+        { ...base, authMode: 'password', sessionVersion: '2' },
+        new Headers({ cookie: `${SESSION_COOKIE}=${tokenV2}` }),
+      ),
+    ).toBe(true);
+    expect(
+      await isAuthenticated(
+        { ...base, authMode: 'password', sessionVersion: '1' },
+        new Headers({ cookie: `${SESSION_COOKIE}=${tokenV2}` }),
+      ),
+    ).toBe(false);
   });
 });

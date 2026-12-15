@@ -75,10 +75,13 @@ export class RateLimiter {
 }
 
 export const LOGIN_RATE_LIMIT_PER_MIN = 10;
+export const DOWNLOAD_RATE_LIMIT_PER_MIN = 120;
+export const DOWNLOAD_CONCURRENCY = 8;
 
 const globalStore = globalThis as typeof globalThis & {
   __oneappRateLimiter?: { signature: string; limiter: RateLimiter };
   __oneappLoginRateLimiter?: RateLimiter;
+  __oneappDownloadRateLimiter?: RateLimiter;
 };
 
 export function getRateLimiter(perIpPerMin: number, globalPerMin: number, concurrency: number): RateLimiter {
@@ -102,4 +105,16 @@ export function getLoginRateLimiter(): RateLimiter {
     );
   }
   return globalStore.__oneappLoginRateLimiter;
+}
+
+/** Dedicated per-IP limiter and concurrency cap for file drop downloads. */
+export function getDownloadRateLimiter(): RateLimiter {
+  if (!globalStore.__oneappDownloadRateLimiter) {
+    globalStore.__oneappDownloadRateLimiter = new RateLimiter(
+      DOWNLOAD_RATE_LIMIT_PER_MIN,
+      Number.POSITIVE_INFINITY,
+      DOWNLOAD_CONCURRENCY,
+    );
+  }
+  return globalStore.__oneappDownloadRateLimiter;
 }

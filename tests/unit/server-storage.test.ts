@@ -11,6 +11,7 @@ import {
   deletePaste,
   deleteShortLink,
   fileDropFilePath,
+  fileDropTotalBytes,
   readFileDrop,
   readFileDropContent,
   readPaste,
@@ -184,6 +185,34 @@ describe('server storage file drops', () => {
     expect(counts.fileDrops).toBe(1);
     expect(existsSync(secondPath)).toBe(false);
     expect(readFileDrop(dir, secondId, 1500)).toBeNull();
+  });
+
+  it('sums only unexpired file drops after cleanup', () => {
+    const dir = tempDir();
+    expect(fileDropTotalBytes(dir, 1000)).toBe(0);
+    createFileDrop(dir, {
+      id,
+      filename: 'a.bin',
+      mime: 'application/octet-stream',
+      size: 100,
+      bytes: new Uint8Array(100),
+      createdAt: 1000,
+      expiresAt: 5000,
+    });
+    const secondId = '123e4567-e89b-42d3-a456-426614174003';
+    createFileDrop(dir, {
+      id: secondId,
+      filename: 'b.bin',
+      mime: 'application/octet-stream',
+      size: 40,
+      bytes: new Uint8Array(40),
+      createdAt: 1000,
+      expiresAt: 2000,
+    });
+    expect(fileDropTotalBytes(dir, 1500)).toBe(140);
+    expect(fileDropTotalBytes(dir, 2000)).toBe(100);
+    expect(existsSync(fileDropFilePath(dir, secondId))).toBe(false);
+    expect(fileDropTotalBytes(dir, 5000)).toBe(0);
   });
 
   it('rejects unsafe file drop ids and duplicate drop ids', () => {

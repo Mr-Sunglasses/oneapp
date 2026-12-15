@@ -6,6 +6,7 @@ import {
   getServerConfig,
   isToolEnabled,
   resetPasswordAuthWarningForTests,
+  resetProxyHopsWarningForTests,
   toPublicConfig,
 } from '@/lib/server/config';
 import urlShortenerMeta from '@/tools/url-shortener/meta';
@@ -23,6 +24,8 @@ const CONFIG_ENV_KEYS = [
   'AUTH_SCOPE',
   'AUTH_PASSWORD_HASH',
   'SESSION_SECRET',
+  'SESSION_TTL_HOURS',
+  'SESSION_VERSION',
   'AUTH_PROXY_HEADER',
   'TRUST_PROXY_HOPS',
   'ALLOW_PRIVATE_TARGETS',
@@ -33,6 +36,7 @@ const CONFIG_ENV_KEYS = [
   'DATA_DIR',
   'PASTE_MAX_BYTES',
   'FILEDROP_MAX_BYTES',
+  'FILEDROP_MAX_TOTAL_BYTES',
   'LOG_LEVEL',
   'BASE_PATH',
   'CONFIG_FILE',
@@ -56,6 +60,7 @@ beforeEach(() => {
     delete process.env[key];
   }
   resetPasswordAuthWarningForTests();
+  resetProxyHopsWarningForTests();
 });
 
 afterEach(() => {
@@ -115,6 +120,66 @@ describe('config parsing', () => {
     expect(getServerConfig().basePath).toBe('');
     process.env.BASE_PATH = '/nested/path/';
     expect(getServerConfig().basePath).toBe('/nested/path');
+  });
+
+  it('parses and clamps session TTL and file drop total quota', () => {
+    const defaults = getServerConfig();
+    expect(defaults.sessionTtlHours).toBe(720);
+    expect(defaults.sessionVersion).toBe('1');
+    expect(defaults.fileDropMaxTotalBytes).toBe(1024 * 1024 * 1024);
+
+    process.env.SESSION_TTL_HOURS = '0';
+    process.env.SESSION_VERSION = '  v2  ';
+    process.env.FILEDROP_MAX_TOTAL_BYTES = '1';
+    const clampedLow = getServerConfig();
+    expect(clampedLow.sessionTtlHours).toBe(1);
+    expect(clampedLow.sessionVersion).toBe('v2');
+    expect(clampedLow.fileDropMaxTotalBytes).toBe(1024 * 1024);
+
+    process.env.SESSION_TTL_HOURS = '999999';
+    process.env.FILEDROP_MAX_TOTAL_BYTES = '999999999999999999';
+    const clampedHigh = getServerConfig();
+    expect(clampedHigh.sessionTtlHours).toBe(8760);
+    expect(clampedHigh.fileDropMaxTotalBytes).toBe(1024 * 1024 * 1024 * 1024);
+
+    process.env.SESSION_TTL_HOURS = 'not-a-number';
+    process.env.SESSION_VERSION = '   ';
+    process.env.FILEDROP_MAX_TOTAL_BYTES = '';
+    const fallback = getServerConfig();
+    expect(fallback.sessionTtlHours).toBe(720);
+    expect(fallback.sessionVersion).toBe('1');
+    expect(fallback.fileDropMaxTotalBytes).toBe(1024 * 1024 * 1024);
+  });
+
+  it('logs one warning when TRUST_PROXY_HOPS=0 and server tools are enabled', () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      process.env.TRUST_PROXY_HOPS = '0';
+      process.env.SERVER_TOOLS = 'on';
+      expect(() => getServerConfig()).not.toThrow();
+      expect(() => getServerConfig()).not.toThrow();
+      expect(spy).toHaveBeenCalledTimes(1);
+      const line = String(spy.mock.calls[0]?.[0] ?? '');
+      expect(line).toContain('TRUST_PROXY_HOPS=0');
+      expect(line).toContain('one per-IP rate-limit bucket');
+      expect(line).toContain('reverse proxy');
+      expect(line).toContain('TRUST_PROXY_HOPS=1');
+
+      spy.mockClear();
+      resetProxyHopsWarningForTests();
+      process.env.SERVER_TOOLS = 'off';
+      expect(() => getServerConfig()).not.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+
+      spy.mockClear();
+      resetProxyHopsWarningForTests();
+      process.env.SERVER_TOOLS = 'on';
+      process.env.TRUST_PROXY_HOPS = '1';
+      expect(() => getServerConfig()).not.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('exposes buildId in server and public config', () => {

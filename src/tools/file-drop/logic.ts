@@ -90,6 +90,7 @@ export function fileDropApiError(status: number, serverError?: string): string {
   if (status === 404) return 'File drop is disabled on this instance.';
   if (status === 413) return 'File is larger than this instance allows.';
   if (status === 429) return serverError || 'Too many requests. Wait a moment and try again.';
+  if (status === 507) return 'This instance is out of file drop storage. Try again later.';
   if (status === 400) return serverError || 'Choose a file and try again.';
   if (status >= 500) return serverError || 'The server could not store the file. Try again shortly.';
   return serverError || 'Could not upload the file. Try again shortly.';

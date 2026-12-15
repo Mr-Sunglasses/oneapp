@@ -140,9 +140,12 @@ Most tools run entirely in your browser, so files and text never leave the devic
 
 **Storage and uploads:** encrypted pastebin, URL shortener and file drop share `src/lib/server/server-storage.ts` (built-in
 `node:sqlite` + WAL under `DATA_DIR/oneapp.sqlite`, with an hourly expiry sweep and per-read expiry cleanup; uploaded drop files live
-under `DATA_DIR/drops`). Size limits are `PASTE_MAX_BYTES` (256 KiB default) and `FILEDROP_MAX_BYTES` (25 MiB default). URL shortener
-and file drop are `risk: 'abuse'` and remain hidden and 404 unless `ALLOW_ABUSE_TOOLS=on`. The encrypted pastebin is always available
-when server tools are on because the server only stores unreadable ciphertext; its decryption key stays in the URL fragment.
+under `DATA_DIR/file-drops`). Size limits are `PASTE_MAX_BYTES` (256 KiB default), `FILEDROP_MAX_BYTES` (25 MiB per file default)
+and `FILEDROP_MAX_TOTAL_BYTES` (1 GiB total across unexpired drops default, clamped to 1 MiB–1 TiB; uploads that would exceed the
+quota are rejected with HTTP 507, and expired drops are cleaned before the quota check). Downloads from `/f/<id>` are rate limited
+per IP (120/min) with a small global concurrency cap, and release their slot when the stream finishes, errors or is cancelled. URL
+shortener and file drop are `risk: 'abuse'` and remain hidden and 404 unless `ALLOW_ABUSE_TOOLS=on`. The encrypted pastebin is always
+available when server tools are on because the server only stores unreadable ciphertext; its decryption key stays in the URL fragment.
 
 **Self-hosted OCR, qpdf and HEIC assets:** `public/ocr/` (tesseract.js worker, core and `eng.traineddata.gz` fast model, Apache-2.0),
 `public/qpdf/` (qpdf-run worker/glue and qpdf 11.10 WASM, MIT + Apache-2.0) and `public/heic/` (`heic-decoder.wasm`, MIT) keep heavy
@@ -247,9 +250,9 @@ All configuration is read from environment variables at runtime (see `.env.examp
 | Group | Variables |
 |---|---|
 | Tools | `SERVER_TOOLS` (`on`/`off`), `ENABLED_TOOLS`, `DISABLED_TOOLS`, `DISABLED_CATEGORIES`, `ALLOW_ABUSE_TOOLS` |
-| Access | `AUTH_MODE` (`none`/`password`/`proxy`), `AUTH_PASSWORD_HASH`, `SESSION_SECRET`, `AUTH_SCOPE` (`all`/`server-tools`), `AUTH_PROXY_HEADER` |
+| Access | `AUTH_MODE` (`none`/`password`/`proxy`), `AUTH_PASSWORD_HASH`, `SESSION_SECRET`, `SESSION_TTL_HOURS`, `SESSION_VERSION`, `AUTH_SCOPE` (`all`/`server-tools`), `AUTH_PROXY_HEADER` |
 | Network | `TRUST_PROXY_HOPS`, `ALLOW_PRIVATE_TARGETS`, `RATE_LIMIT_PER_MIN`, `GLOBAL_RATE_LIMIT_PER_MIN`, `GLOBAL_CONCURRENCY`, `DNS_RESOLVERS` |
-| Storage | `DATA_DIR`, `PASTE_MAX_BYTES`, `FILEDROP_MAX_BYTES` |
+| Storage | `DATA_DIR`, `PASTE_MAX_BYTES`, `FILEDROP_MAX_BYTES`, `FILEDROP_MAX_TOTAL_BYTES` |
 | Other | `APP_NAME`, `APP_VERSION`, `LOG_LEVEL`, `CONFIG_FILE`, `BASE_PATH` |
 
 `ALLOW_ABUSE_TOOLS=on` is required to expose URL shortener and file drop (default off). `DATA_DIR` (default `/data`) holds
@@ -260,8 +263,11 @@ All configuration is read from environment variables at runtime (see `.env.examp
 - **`none` (default):** public. Put it behind a VPN or reverse-proxy auth if it should not be public. `AUTH_SCOPE=server-tools` is the
   safe default for a public browser-tools-only instance; set `SERVER_TOOLS=off` to remove the server API entirely.
 - **`password`:** one shared password. Run `pnpm hash-password`, set `AUTH_PASSWORD_HASH` and `SESSION_SECRET` (≥ 16 chars). Sessions
-  are signed HttpOnly cookies valid for 30 days. With `AUTH_SCOPE=server-tools` browser tools stay public and only server tool pages/APIs
-  require sign-in; with `all`, everything except `/login` and `/docs` requires sign-in.
+  are signed HttpOnly cookies valid for `SESSION_TTL_HOURS` (default 720 = 30 days, clamped 1–8760), used for both the token `exp`
+  and cookie `maxAge`. Logout clears the browser cookie only; to revoke every outstanding session server-side, either bump
+  `SESSION_VERSION` (default `"1"`) or rotate `SESSION_SECRET` — both sign everyone out, but bumping the version keeps the same
+  secret. Tokens issued before `SESSION_VERSION` existed are treated as version `"1"`. With `AUTH_SCOPE=server-tools` browser tools
+  stay public and only server tool pages/APIs require sign-in; with `all`, everything except `/login` and `/docs` requires sign-in.
 - **`proxy`:** trust `AUTH_PROXY_HEADER` (default `Remote-User`) from Authelia, Authentik or similar. Make sure the proxy strips any
   client-supplied copy of that header.
 
@@ -292,16 +298,26 @@ snippet above are the starting point for Caddy/nginx/Traefik/Tailscale setup.
 
 - **Run behind an HTTPS reverse proxy** (Caddy, nginx, Traefik). Camera, microphone, clipboard paste, Web Share and the service
   worker all require a secure context. Set HSTS at the proxy (`Strict-Transport-Security: max-age=63072000; includeSubDomains`).
-- **Set `TRUST_PROXY_HOPS` to the exact number of proxies** in front of the container. If the container port is reachable directly,
-  clients can spoof `X-Forwarded-For` and bypass per-IP rate limits — keep the published port on loopback as in `docker-compose.yml`.
+- **Set `TRUST_PROXY_HOPS` to the exact number of proxies** in front of the container (one reverse proxy → `TRUST_PROXY_HOPS=1`).
+  The trust model has two failure modes: with `TRUST_PROXY_HOPS≥1` and a directly exposed port, clients can spoof `X-Forwarded-For`
+  and bypass or poison per-IP rate limits — keep the published port on loopback as in `docker-compose.yml`. With
+  `TRUST_PROXY_HOPS=0`, forwarded headers are ignored, which is safe when directly exposed, but Next.js route handlers do not expose
+  the socket remote address, so all direct clients collapse into a single shared rate-limit bucket (one client can exhaust the limit
+  for everyone); the server logs a one-time startup warning when `TRUST_PROXY_HOPS=0` and server tools are enabled. Recommended:
+  reverse proxy in front + `TRUST_PROXY_HOPS` set to the actual proxy count (usually `1`).
 - **`AUTH_MODE=proxy` must only be used when the app is unreachable except through the auth proxy.** The trusted header (default
   `Remote-User`) is otherwise spoofable. Have the proxy strip any client-supplied copy of it.
 - **Set a random `SESSION_SECRET`** (e.g. `openssl rand -base64 32`) and generate `AUTH_PASSWORD_HASH` with `pnpm hash-password` for
-  password mode. Changing `SESSION_SECRET` signs everyone out (existing cookies stop verifying).
+  password mode. Set `SESSION_TTL_HOURS` (default 720 = 30 days, max 8760) if sessions should expire sooner. Changing
+  `SESSION_SECRET` signs everyone out; alternatively bump `SESSION_VERSION` to invalidate all existing tokens without rotating the
+  secret. Logout only clears the browser cookie, so server-side revocation means bumping `SESSION_VERSION` (or rotating the secret).
 - **Persist and back up `/data`.** Mount a volume at `/data`; it holds `oneapp.sqlite` and `file-drops/`. Copying that volume (with the
-  app stopped, or using SQLite's online backup while running) preserves encrypted pastes, short links and drop files.
+  app stopped, or using SQLite's online backup while running) preserves encrypted pastes, short links and drop files. Expired rows
+  and drop files are swept hourly, and quota checks clean expired drops first.
 - **Abuse-flagged tools are off by default.** The URL shortener and file drop are hidden and return 404 unless
-  `ALLOW_ABUSE_TOOLS=on`; enable them only if you accept the abuse risk.
+  `ALLOW_ABUSE_TOOLS=on`; enable them only if you accept the abuse risk. The file drop enforces `FILEDROP_MAX_BYTES` per file,
+  `FILEDROP_MAX_TOTAL_BYTES` (default 1 GiB, clamp 1 MiB–1 TiB) across unexpired drops (HTTP 507 when full), and per-IP/concurrency
+  limits on `/f/<id>` downloads.
 - **Pull the image** with `docker pull ghcr.io/mr-sunglasses/oneapp:latest` (pinned version tags also available).
 
 ## Architecture at a glance
@@ -356,7 +372,7 @@ Tracked in `docs/plan.md` and `docs/phase-0.md`:
 - **Real-device passes** on physical iPhone (Safari, installed PWA) and Android (Chrome, install, share target, camera/torch, microphone,
   system share sheet, keyboard behaviour). Emulation and Chromium checks pass; the WebKit Playwright profile runs in CI.
 - **File share target (images/PDFs):** implemented as a POST multipart share target handled by `public/sw.js` (Cache Storage, latest 5 payloads, cleared on logout), with `/share` offering image converter / Merge PDFs prefilled; Android/Chromium installed-app real-device confirmation is still pending.
-- **Storage backup/restore:** SQLite (`DATA_DIR/oneapp.sqlite`) and drop files (`DATA_DIR/drops`) are covered by the hourly expiry sweep; an automated backup/restore recipe for the Docker volume is not yet documented beyond copying `/data`.
+- **Storage backup/restore:** SQLite (`DATA_DIR/oneapp.sqlite`) and drop files (`DATA_DIR/file-drops`) are covered by the hourly expiry sweep; an automated backup/restore recipe for the Docker volume is not yet documented beyond copying `/data`.
 - **Phone WebKit profile unavailable locally:** `phone-webkit` is configured and runs in CI but could not launch in this arm64 container (missing system libraries); Chromium desktop and phone profiles pass.
 - **Per-request nonce CSP** is implemented via `proxy.ts` + `x-nonce` (`'strict-dynamic'`, no `'unsafe-inline'` for scripts); `next.config.ts` no longer emits CSP. Hash-based CSP remains optional hardening.
 - **Sub-path hosting** and `BASE_PATH` need a real reverse-proxy verification.
