@@ -1,0 +1,4 @@
+{
+  "name": "Hidden character inspector",
+  "description": "Reveal zero-width spaces, non-breaking spaces, control characters and other invisible Unicode, then clean them."
+}

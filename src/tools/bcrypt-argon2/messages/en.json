@@ -1,0 +1,4 @@
+{
+  "name": "Hash and verify with bcrypt or Argon2",
+  "description": "Hash a password with bcrypt or Argon2 in a background worker, then verify it against an encoded hash locally."
+}

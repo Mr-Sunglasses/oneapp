@@ -1,0 +1,4 @@
+{
+  "name": "Number base converter",
+  "description": "Convert integers between binary, octal, decimal, hexadecimal and any base from 2 to 36 using BigInt."
+}

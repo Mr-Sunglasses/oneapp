@@ -1,0 +1,4 @@
+{
+  "name": "Colour converter",
+  "description": "Convert between HEX, RGB, HSL and CSS colour strings, with a live swatch."
+}

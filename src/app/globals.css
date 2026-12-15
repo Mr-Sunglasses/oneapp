@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.49 0 0);
+  --border: oklch(0.9 0 0);
+  --input: oklch(0.86 0 0);
+  --primary: oklch(0.52 0.14 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.25 0 0);
+  --destructive: oklch(0.56 0.2 26);
+  --ring: oklch(0.58 0.13 255);
+}
+
+.dark {
+  --background: oklch(0.155 0 0);
+  --foreground: oklch(0.95 0 0);
+  --card: oklch(0.195 0 0);
+  --card-foreground: oklch(0.95 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --border: oklch(0.29 0 0);
+  --input: oklch(0.34 0 0);
+  --primary: oklch(0.7 0.13 255);
+  --primary-foreground: oklch(0.14 0 0);
+  --secondary: oklch(0.25 0 0);
+  --secondary-foreground: oklch(0.9 0 0);
+  --destructive: oklch(0.67 0.18 25);
+  --ring: oklch(0.65 0.12 255);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  background: var(--background);
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--primary) 20%, transparent);
+}
+
+button,
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* Safe-area helpers for installed phones */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Dialog / bottom sheet motion */
+@keyframes oneapp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes oneapp-sheet-in {
+  from { opacity: 0.6; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes oneapp-dialog-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.dialog-backdrop {
+  animation: oneapp-fade-in 0.18s ease-out both;
+}
+.dialog-popup {
+  animation: oneapp-sheet-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (min-width: 768px) {
+  .dialog-popup {
+    animation: oneapp-dialog-in 0.18s ease-out both;
+  }
+}
+
+/* CodeMirror: one shared lazy editor, sized inside tool panels */
+.cm-editor {
+  max-height: 66dvh;
+  font-size: 16px;
+}
+.cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.55;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-content {
+  min-height: inherit;
+}
+.merge-host .cm-mergeView {
+  height: 100%;
+}
+.merge-host .cm-mergeView .cm-editor {
+  max-height: none;
+  height: 100%;
+  font-size: 13px;
+}
+.merge-host .cm-mergeView .cm-scroller {
+  overflow: auto;
+}
+
+/* Keep long code and hashes from widening the page on phones */
+pre,
+code {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print: keep the page chrome out and let printable cards use the full sheet */
+@media print {
+  aside,
+  nav[aria-label="Primary"],
+  .print\:hidden {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  [data-tool-ready] > div:first-child,
+  [data-tool-ready] > header {
+    display: none !important;
+  }
+  .print-card {
+    width: 100% !important;
+    max-width: none !important;
+  }
+}
+
+/* Thin, unobtrusive scrollbars on desktop */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+  }
+}

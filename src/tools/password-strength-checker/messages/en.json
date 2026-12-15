@@ -1,0 +1,4 @@
+{
+  "name": "Password strength checker",
+  "description": "Estimate how hard a password is to guess using zxcvbn, with crack-time estimates and suggestions."
+}

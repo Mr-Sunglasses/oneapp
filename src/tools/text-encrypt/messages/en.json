@@ -1,0 +1,4 @@
+{
+  "name": "Text encrypt and decrypt (AES-GCM)",
+  "description": "Encrypt text with a passphrase using AES-256-GCM and PBKDF2 in your browser, then decrypt it back."
+}

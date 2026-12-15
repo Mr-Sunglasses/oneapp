@@ -1,0 +1,4 @@
+{
+  "name": "HTML entity encoder and decoder",
+  "description": "Escape HTML special characters or decode named and numeric entities safely."
+}

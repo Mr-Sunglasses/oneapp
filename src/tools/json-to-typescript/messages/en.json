@@ -1,0 +1,4 @@
+{
+  "name": "JSON to TypeScript types",
+  "description": "Convert JSON into TypeScript interfaces or type aliases right in your browser."
+}

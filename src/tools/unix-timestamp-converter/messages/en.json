@@ -1,0 +1,4 @@
+{
+  "name": "Unix timestamp converter",
+  "description": "Convert Unix timestamps in seconds or milliseconds to readable dates and back, in local and UTC time."
+}

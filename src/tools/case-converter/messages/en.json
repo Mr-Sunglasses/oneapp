@@ -1,0 +1,4 @@
+{
+  "name": "Case converter",
+  "description": "Convert text between lower, UPPER, Title, Sentence, camelCase, PascalCase, snake_case and kebab-case."
+}

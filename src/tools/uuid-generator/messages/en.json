@@ -1,0 +1,4 @@
+{
+  "name": "UUID, ULID and NanoID generator",
+  "description": "Generate cryptographically random UUID v4/v7, sortable ULIDs and short NanoIDs in bulk."
+}

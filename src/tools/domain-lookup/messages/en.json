@@ -1,0 +1,4 @@
+{
+  "name": "Domain lookup (RDAP)",
+  "description": "Look up a domain’s public registration data through RDAP: status, key dates, registrar and nameservers."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "Currency Converter",
+  "description": "Convert between 30 world currencies using daily European Central Bank reference rates, fetched by this server and cached."
+}

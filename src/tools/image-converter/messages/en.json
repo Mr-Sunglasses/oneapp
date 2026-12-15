@@ -1,0 +1,4 @@
+{
+  "name": "Image converter",
+  "description": "Convert photos between PNG, JPEG, WebP and AVIF on your device, in a background worker."
+}

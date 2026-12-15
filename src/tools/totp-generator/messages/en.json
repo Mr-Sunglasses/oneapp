@@ -1,0 +1,4 @@
+{
+  "name": "TOTP / 2FA code generator",
+  "description": "Generate time-based one-time passwords from a Base32 secret, with algorithm, digits and period options."
+}

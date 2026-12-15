@@ -1,0 +1,4 @@
+{
+  "name": "Base64 text encoder and decoder",
+  "description": "Encode UTF-8 text to Base64 or decode it back, with URL-safe output. Runs entirely offline."
+}

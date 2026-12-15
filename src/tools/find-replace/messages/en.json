@@ -1,0 +1,4 @@
+{
+  "name": "Find and replace",
+  "description": "Replace text with literal strings or regular expressions, including flags and capture groups."
+}

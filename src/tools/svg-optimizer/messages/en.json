@@ -1,0 +1,4 @@
+{
+  "name": "SVG optimizer",
+  "description": "Minify SVG markup with the browser build of SVGO while keeping the viewBox and local previews safe."
+}

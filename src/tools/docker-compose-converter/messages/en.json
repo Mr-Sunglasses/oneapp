@@ -1,0 +1,4 @@
+{
+  "name": "Docker run to Compose",
+  "description": "Convert a docker run command into a docker-compose service, including ports, volumes, env, caps and restart policies."
+}

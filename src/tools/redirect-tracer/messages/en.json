@@ -1,0 +1,4 @@
+{
+  "name": "Redirect tracer",
+  "description": "Trace every redirect a URL follows, with status codes, resolved targets and the final destination."
+}

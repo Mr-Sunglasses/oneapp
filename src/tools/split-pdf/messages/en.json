@@ -1,0 +1,4 @@
+{
+  "name": "Split PDF",
+  "description": "Extract page ranges, split every N pages, or save each page as its own PDF. Files never leave your device."
+}

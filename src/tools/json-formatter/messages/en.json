@@ -1,0 +1,4 @@
+{
+  "name": "JSON formatter and validator",
+  "description": "Pretty-print or minify JSON, sort keys, and get clear line and column errors."
+}

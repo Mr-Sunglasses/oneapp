@@ -1,0 +1,4 @@
+{
+  "name": "Batch image resizer",
+  "description": "Resize many photos at once to a maximum width and height or a percentage, then download them one by one or together as a ZIP."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "EXIF viewer and metadata remover",
+  "description": "Inspect photo EXIF, camera and GPS metadata, then strip it by re-encoding the image on your device."
+}

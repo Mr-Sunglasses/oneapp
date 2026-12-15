@@ -1,0 +1,4 @@
+{
+  "name": "Email DNS check (SPF, DKIM, DMARC)",
+  "description": "Check a domain’s MX, SPF, DMARC and DKIM DNS records and see what is missing or misconfigured."
+}

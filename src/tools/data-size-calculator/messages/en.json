@@ -1,0 +1,4 @@
+{
+  "name": "Data size and transfer time",
+  "description": "Convert data sizes between decimal and binary units and estimate transfer time at a given speed."
+}

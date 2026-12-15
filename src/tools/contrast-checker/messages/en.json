@@ -1,0 +1,4 @@
+{
+  "name": "Contrast checker",
+  "description": "Check text and background colour contrast against WCAG AA and AAA thresholds."
+}

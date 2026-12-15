@@ -1,0 +1,4 @@
+{
+  "name": "CSV and JSON converter",
+  "description": "Convert CSV to a JSON array or JSON objects to CSV, with a table preview of the parsed rows."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "Encrypted pastebin (expiring)",
+  "description": "Encrypt text in your browser with AES-GCM, store only ciphertext on this server, and share an expiring link whose key never leaves the # fragment."
+}

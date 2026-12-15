@@ -1,0 +1,4 @@
+{
+  "name": "URL encoder and parser",
+  "description": "Encode or decode URL components and inspect a URL’s protocol, host, path, query parameters and fragment."
+}

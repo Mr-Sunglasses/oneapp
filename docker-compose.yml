@@ -1,0 +1,55 @@
+services:
+  oneapp:
+    # Build locally with `docker compose up -d --build`, or pull the published
+    # image and replace `build` with `image: ghcr.io/mr-sunglasses/oneapp:latest`.
+    build:
+      context: .
+      args:
+        BASE_PATH: ""
+    image: oneapp:1
+    # Loopback only by default: put an HTTPS reverse proxy (Caddy, nginx,
+    # Traefik) in front of it. Change to "3000:3000" only on a trusted LAN.
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # --- Tools ---
+      SERVER_TOOLS: "on"                 # off = browser-only instance
+      # ENABLED_TOOLS: ""               # allow-list; empty means all
+      # DISABLED_TOOLS: "url-shortener,file-drop"
+      # DISABLED_CATEGORIES: ""
+      # Off by default: enables the URL shortener and file drop (abuse risk).
+      ALLOW_ABUSE_TOOLS: "false"
+      # --- Access ---
+      AUTH_MODE: "none"                  # none | password | proxy
+      # AUTH_PASSWORD_HASH: "scrypt$..." # generate with `pnpm hash-password`
+      # SESSION_SECRET: "at-least-16-random-characters"
+      AUTH_SCOPE: "server-tools"         # all | server-tools
+      # AUTH_PROXY_HEADER: "Remote-User"
+      # --- Network ---
+      TRUST_PROXY_HOPS: "1"
+      ALLOW_PRIVATE_TARGETS: "false"
+      RATE_LIMIT_PER_MIN: "60"
+      # DNS_RESOLVERS: "1.1.1.1,9.9.9.9"
+      # --- Storage (only needed when pastebin / shortener / file drop ship) ---
+      DATA_DIR: "/data"
+      # PASTE_MAX_BYTES: "262144"
+      # FILEDROP_MAX_BYTES: "26214400"
+      # --- Other ---
+      APP_NAME: "OneApp"
+      LOG_LEVEL: "info"
+      # BASE_PATH must match the BASE_PATH build argument above.
+      BASE_PATH: ""
+    volumes:
+      - oneapp-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  oneapp-data: {}

@@ -1,0 +1,4 @@
+{
+  "name": "Text, hex, binary and escape converter",
+  "description": "Convert UTF-8 text between hex, binary, Unicode escapes and punycode domain labels, with validation and clear errors."
+}

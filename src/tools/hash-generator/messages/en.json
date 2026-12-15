@@ -1,0 +1,4 @@
+{
+  "name": "Hash, HMAC and file checksum",
+  "description": "Compute MD5, SHA-1, SHA-2, SHA-3 or HMAC digests for text and files in a background worker."
+}

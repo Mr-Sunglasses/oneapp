@@ -1,0 +1,4 @@
+{
+  "name": "Slug generator",
+  "description": "Turn a title into a clean URL slug with transliteration, a separator of your choice and a length cap."
+}

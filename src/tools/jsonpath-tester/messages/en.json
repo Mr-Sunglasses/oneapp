@@ -1,0 +1,4 @@
+{
+  "name": "JSONPath tester",
+  "description": "Test JSONPath expressions against JSON and inspect every match in your browser."
+}

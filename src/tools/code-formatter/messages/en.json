@@ -1,0 +1,4 @@
+{
+  "name": "Code formatter",
+  "description": "Format JavaScript, TypeScript, JSON, CSS, HTML and Markdown with Prettier in a background worker."
+}

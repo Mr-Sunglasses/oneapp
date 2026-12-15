@@ -1,0 +1,4 @@
+{
+  "name": "Barcode generator",
+  "description": "Generate EAN-13, EAN-8, UPC-A, Code 128, Code 39, Data Matrix and PDF417 barcodes as PNG or SVG."
+}

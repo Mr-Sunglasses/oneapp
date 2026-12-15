@@ -1,0 +1,4 @@
+{
+  "name": "User-agent parser",
+  "description": "Parse a user-agent string into browser, engine, OS, device and CPU details."
+}

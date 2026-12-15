@@ -1,0 +1,4 @@
+{
+  "name": "SQL formatter",
+  "description": "Format SQL queries with dialect-aware keywords, indentation and casing choices, entirely in your browser."
+}

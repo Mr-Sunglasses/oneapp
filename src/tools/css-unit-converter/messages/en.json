@@ -1,0 +1,4 @@
+{
+  "name": "CSS unit converter",
+  "description": "Convert CSS lengths between px, rem, em, pt, pc, in, cm, mm, q and percent with editable context sizes."
+}

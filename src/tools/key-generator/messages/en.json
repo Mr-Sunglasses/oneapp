@@ -1,0 +1,4 @@
+{
+  "name": "RSA, ECDSA and Ed25519 key generator",
+  "description": "Generate RSA, ECDSA or Ed25519 key pairs in your browser and export PEM and OpenSSH public keys."
+}

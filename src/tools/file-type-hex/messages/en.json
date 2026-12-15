@@ -1,0 +1,4 @@
+{
+  "name": "File type identifier and hex viewer",
+  "description": "Identify a file's real type from its magic bytes and inspect its first 64 KB as a hex and ASCII dump. Nothing is uploaded."
+}

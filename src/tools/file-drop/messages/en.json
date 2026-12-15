@@ -1,0 +1,4 @@
+{
+  "name": "Expiring file drop",
+  "description": "Upload one file to this server and share a download link that expires automatically after an hour, a day or a week."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "Color palette and shade generator",
+  "description": "Generate shades, tints, tones and colour harmonies from any HEX, RGB or HSL colour, with copyable swatches and CSS variables."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "URL shortener",
+  "description": "Turn a long web link into a short link that redirects for a limited time and expires automatically."
+}

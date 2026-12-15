@@ -1,0 +1,4 @@
+{
+  "name": "Regex tester",
+  "description": "Test a JavaScript regular expression against text and inspect matches, indexes and capture groups."
+}

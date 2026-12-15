@@ -1,0 +1,4 @@
+{
+  "name": "HTTP check",
+  "description": "Check a URL's HTTP status code, response time, redirects and response headers as seen from this server."
+}

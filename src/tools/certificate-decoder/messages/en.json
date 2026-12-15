@@ -1,0 +1,4 @@
+{
+  "name": "X.509 certificate and CSR decoder",
+  "description": "Decode a PEM certificate or PKCS#10 request: subject, issuer, validity, SANs, key usage and fingerprints."
+}

@@ -1,0 +1,4 @@
+{
+  "name": "DNS lookup",
+  "description": "Look up A, AAAA, MX, TXT, NS, CNAME, SOA, CAA and SRV records for a domain, with clear errors per record type."
+}

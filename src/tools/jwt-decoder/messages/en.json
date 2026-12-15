@@ -1,0 +1,4 @@
+{
+  "name": "JWT decoder and verifier",
+  "description": "Decode a JSON Web Token and verify HS256, HS384 or HS512 signatures locally with a secret."
+}

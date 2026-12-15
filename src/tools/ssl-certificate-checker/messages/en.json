@@ -1,0 +1,4 @@
+{
+  "name": "SSL certificate checker",
+  "description": "Inspect the TLS certificate a host presents on port 443: issuer, validity dates, SANs and trust status."
+}
