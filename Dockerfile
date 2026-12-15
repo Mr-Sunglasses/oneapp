@@ -24,10 +24,16 @@ ENV BASE_PATH=${BASE_PATH} \
 RUN pnpm build
 
 FROM node:26-slim AS runner
+ARG APP_VERSION=1.0.0
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    APP_VERSION=${APP_VERSION}
+LABEL org.opencontainers.image.source="https://github.com/Mr-Sunglasses/oneapp" \
+      org.opencontainers.image.licenses="MIT AND AGPL-3.0-or-later" \
+      org.opencontainers.image.title="OneApp" \
+      org.opencontainers.image.description="OneApp: a self-hosted, mobile-first essentials toolbox."
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs nextjs \

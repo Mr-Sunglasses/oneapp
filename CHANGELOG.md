@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to OneApp are documented here. This project follows semantic versioning for release tags.
+
+## 1.0.0 — 2026-12-16
+
+First production release of OneApp: a self-hosted, mobile-first essentials toolbox with **100 tools**, shipped as a
+multi-arch (linux/amd64, linux/arm64) container image.
+
+### Highlights
+
+- **100 tools** across everyday, developer, media and sharing categories, with a runtime tool registry and per-tool
+  enable/disable controls.
+- **Self-hosted deployment:** Next.js standalone image, non-root runtime user, `/data` volume for SQLite and file drops,
+  health check on `/api/health`, and a compose example with a read-only root filesystem.
+- **Access modes:** `none`, `password` (scrypt hash + HMAC-signed HttpOnly sessions) and `proxy` (trusted header from an
+  authenticating reverse proxy), with `AUTH_SCOPE` to restrict or open browser tools.
+
+### Security hardening
+
+- Fix link-preview ReDoS by bounding and simplifying input matching (and timeout/size limits on previews).
+- Stream and bound file-drop uploads and downloads instead of buffering whole files in memory.
+- File-drop total storage quota (`FILEDROP_MAX_TOTAL_BYTES`, HTTP 507 when full), hourly expiry sweep and per-IP/concurrency
+  download limits (#16, PR #21).
+- Login rate limiting alongside the shared per-IP/global server-tool limits.
+- SSRF-guarded server-side fetches: resolve and check every address (loopback, private, link-local, multicast, metadata,
+  mapped ranges), pin connections, re-check redirects and cap size/time. Private targets require `ALLOW_PRIVATE_TARGETS=true`.
+- Per-request nonce Content-Security-Policy with sandboxed user-content previews.
+- Session TTL and server-side session version (`SESSION_TTL_HOURS`, `SESSION_VERSION`) so all sessions can be revoked
+  without rotating `SESSION_SECRET` (#19, PR #21).
+- Startup warning when `TRUST_PROXY_HOPS=0` collapses rate limiting into a single shared bucket (#17, PR #21).
+
+### Reliability and limits
+
+- Guard image decoders against decompression bombs by parsing image headers before full decode (#11, PR #22).
+- Cap audio editor memory (30-minute duration limit and 100 MB input guard before decode) and encode WAV in a worker
+  (#12, PR #22).
+- Cap input sizes and debounce/defer heavy synchronous text work on large pastes (#14, PR #23).
+- Keep same-name files in ZIP and Merge PDF instead of silently dropping entries with matching names and sizes (#15, PR #23).
+- 100 tools with unit, Playwright and Lighthouse coverage; licence and bundle-budget checks in CI.
+
+### Dependencies
+
+- `ua-parser-js` 1 → 2.0.11 (now AGPL-3.0-or-later; reviewed and documented in `README.md` and `SECURITY.md`; unmodified
+  dependency for the user-agent parser tool) (#6).
+- `eslint` 9 → 10.17.0 (#7).
+- GitHub Actions major updates: `actions/checkout` v7 (#3), `actions/upload-artifact` v7 (#4),
+  `docker/setup-qemu-action` v4 (#5), `docker/login-action` v4 (#2), `docker/setup-buildx-action` v4 (#26),
+  `docker/metadata-action` v6 (#27), `docker/build-push-action` v7, `actions/setup-node` v7 (#24),
+  `pnpm/action-setup` v6 (#1), `browser-actions/setup-chrome` v2 (#28).
+- TypeScript major updates are ignored in Dependabot configuration.

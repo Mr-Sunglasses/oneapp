@@ -182,6 +182,12 @@ describe('config parsing', () => {
     }
   });
 
+  it('defaults version to the release version and allows APP_VERSION override', () => {
+    expect(getServerConfig().version).toBe('1.0.0');
+    process.env.APP_VERSION = '1.2.3-test';
+    expect(getServerConfig().version).toBe('1.2.3-test');
+  });
+
   it('exposes buildId in server and public config', () => {
     expect(getServerConfig().buildId).toBe('dev');
     process.env.APP_BUILD_ID = 'build-abc';
