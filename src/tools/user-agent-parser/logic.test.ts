@@ -58,7 +58,7 @@ describe('user-agent parser logic', () => {
 
   it('parses Android Chrome with a device model', () => {
     const parsed = parse(ANDROID_CHROME);
-    expect(parsed.browser.name).toBe('Chrome');
+    expect(parsed.browser.name).toBe('Mobile Chrome');
     expect(parsed.browser.version).toBe('119.0.0.0');
     expect(parsed.os.name).toBe('Android');
     expect(parsed.os.version).toBe('13');

@@ -32,6 +32,11 @@ const EXCEPTIONS = [
     licence: 'MPL-2.0',
     reason: 'Pre-approved for Phase 4 media tools as an unmodified dependency (file-level copyleft).',
   },
+  {
+    match: /^ua-parser-js$/,
+    licence: 'AGPL-3.0-or-later',
+    reason: 'User-agent parser tool dependency; v2 is AGPL-3.0-or-later. Reviewed and accepted; see README third-party licence note.',
+  },
 ];
 
 function normalise(expr) {

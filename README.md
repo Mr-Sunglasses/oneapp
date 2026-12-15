@@ -115,7 +115,7 @@ Most tools run entirely in your browser, so files and text never leave the devic
 | World clock | Browser | live local time, date, GMT offset and day difference in cities |
 | Scientific calculator | Browser | functions/constants with a phone keypad and safe `mathjs/number` allowlist |
 | Loan and compound-interest calculator | Browser | payments, total interest, amortization schedule and compound projection |
-| User-agent parser | Browser | browser, engine, OS, device and CPU details (`ua-parser-js` 1.x) |
+| User-agent parser | Browser | browser, engine, OS, device and CPU details (`ua-parser-js` 2.x) |
 
 ### Phase 4 additions (16 more, 100 total)
 
@@ -371,9 +371,16 @@ Tracked in `docs/plan.md` and `docs/phase-0.md`:
 
 ## Licences and attribution
 
-OneApp is **MIT** licensed. Production dependencies are permissively licensed, enforced by `pnpm check:licenses`; documented reviewed
-exceptions are `caniuse-lite` data (CC-BY-4.0), `argparse` (Python-2.0, permissive transitive dependency of `yaml`), `sax` 1.6.1 (BlueOak-1.0.0, transitive dependency of `svgo`), `mediabunny` 1.66.7 (MPL-2.0, unmodified dependency for video/audio), and Next.js's optional `sharp`/libvips image optimiser (LGPL-3.0-or-later, unused at
-runtime; `sharp` is also the dev-only icon rasteriser). `pnpm check:licenses` passes with 332 production packages.
+OneApp's own code is **MIT** licensed. Production dependencies are mostly permissively licensed, enforced by `pnpm check:licenses`;
+documented reviewed exceptions are `caniuse-lite` data (CC-BY-4.0), `argparse` (Python-2.0, permissive transitive dependency of `yaml`),
+`sax` 1.6.1 (BlueOak-1.0.0, transitive dependency of `svgo`), `mediabunny` 1.66.7 (MPL-2.0, unmodified dependency for video/audio),
+`ua-parser-js` 2.0.11 (AGPL-3.0-or-later, unmodified dependency for the user-agent parser tool), and Next.js's optional
+`sharp`/libvips image optimiser (LGPL-3.0-or-later, unused at runtime; `sharp` is also the dev-only icon rasteriser).
+`pnpm check:licenses` passes with 332 production packages.
+
+**Third-party licences:** the user-agent parser tool bundles `ua-parser-js` v2 under **AGPL-3.0-or-later**. Distributions or deployments
+of the combined application must therefore comply with the AGPL for that dependency; OneApp's source is available at the
+[GitHub repository](https://github.com/Mr-Sunglasses/oneapp). No other GPL/AGPL dependency is used.
 
 Phase 4 runtime dependencies: `bwip-js` 4.11.4 (MIT), `@keeratita/heic-converter` 0.6.3 (MIT), `tesseract.js` 7.0.0 (Apache-2.0),
 `qpdf-run` 0.2.1 (MIT, bundling qpdf 11.10.0 Apache-2.0), `mediabunny` 1.66.7 (MPL-2.0 reviewed exception), `gifenc` 1.0.3 (MIT) and
