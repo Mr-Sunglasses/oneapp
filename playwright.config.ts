@@ -16,8 +16,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 2 : undefined,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  workers: process.env.CI ? 4 : undefined,
+  reporter: process.env.CI
+    ? [['list'], ['html', { open: 'never' }], ['github']]
+    : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
     trace: 'retain-on-failure',
@@ -37,6 +39,9 @@ export default defineConfig({
       LOG_LEVEL: 'warn',
       // E2E covers all 100 tools, including the risk-flagged sharing tools.
       ALLOW_ABUSE_TOOLS: 'on',
+      // Keep rate limiting out of the way of 4 parallel workers exercising every tool.
+      RATE_LIMIT_PER_MIN: '1000',
+      GLOBAL_RATE_LIMIT_PER_MIN: '10000',
       DATA_DIR: '/tmp/oneapp-e2e-data',
     },
   },
