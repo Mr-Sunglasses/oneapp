@@ -25,7 +25,8 @@ test('phone acceptance: paste a link → QR code → share in under 10 seconds',
   await qrLink.click();
 
   await expect(page).toHaveURL(/\/t\/qr-code-generator#i=/);
-  await expect(page.locator('#qr-text')).toHaveValue('https://example.com/oneapp?from=phone');
+  await expect(page.locator('[data-tool-ready="true"]')).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.getByRole('textbox', { name: /Link or text/ })).toHaveValue('https://example.com/oneapp?from=phone');
   const image = page.getByRole('img', { name: 'Generated QR code' });
   await expect(image).toBeVisible({ timeout: 10_000 });
   await expect.poll(async () => image.evaluate((node) => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0), { timeout: 10_000 }).toBe(true);
