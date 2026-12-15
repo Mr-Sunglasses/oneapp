@@ -14,7 +14,7 @@ export type JsonSuccess = {
   lines: number;
 };
 
-export type JsonFailure = { ok: false; error: string; line?: number; column?: number };
+export type JsonFailure = { ok: false; error: string; line?: number; column?: number; tooDeep?: boolean };
 
 export type JsonResult = JsonSuccess | JsonFailure;
 
@@ -86,7 +86,7 @@ export function parseJson(input: string): { ok: true; value: unknown } | JsonFai
   try {
     return { ok: true, value: JSON.parse(input) as unknown };
   } catch (error) {
-    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR };
+    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR, tooDeep: true };
     // JSON.parse error messages differ between engines and sometimes omit the
     // position. A strict jsonc-parser pass gives a reliable offset and code.
     try {
@@ -100,7 +100,7 @@ export function parseJson(input: string): { ok: true; value: unknown } | JsonFai
         ...locationFromOffset(input, first.offset),
       };
     } catch (fallbackError) {
-      if (fallbackError instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR };
+      if (fallbackError instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR, tooDeep: true };
       return { ok: false, error: 'Invalid JSON.' };
     }
   }
@@ -109,11 +109,11 @@ export function parseJson(input: string): { ok: true; value: unknown } | JsonFai
 function prepareValue(input: string, sortKeys: boolean): { ok: true; value: unknown } | JsonFailure {
   const parsed = parseJson(input);
   if (!parsed.ok) return parsed;
-  if (exceedsJsonDepth(parsed.value)) return { ok: false, error: TOO_DEEP_ERROR };
+  if (exceedsJsonDepth(parsed.value)) return { ok: false, error: TOO_DEEP_ERROR, tooDeep: true };
   try {
     return { ok: true, value: sortKeys ? sortValue(parsed.value) : parsed.value };
   } catch (error) {
-    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR };
+    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR, tooDeep: true };
     throw error;
   }
 }
@@ -137,7 +137,7 @@ export function formatJson(input: string, options: JsonFormatOptions = { indent:
       lines: output.split('\n').length,
     };
   } catch (error) {
-    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR };
+    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR, tooDeep: true };
     return { ok: false, error: 'That value cannot be represented as JSON.' };
   }
 }
@@ -158,7 +158,7 @@ export function minifyJson(input: string, sortKeys = false): JsonResult {
       lines: output.split('\n').length,
     };
   } catch (error) {
-    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR };
+    if (error instanceof RangeError) return { ok: false, error: STACK_OVERFLOW_ERROR, tooDeep: true };
     return { ok: false, error: 'That value cannot be represented as JSON.' };
   }
 }
