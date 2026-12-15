@@ -125,7 +125,9 @@ export default function JsonFormatterTool() {
             <EmptyState>Paste JSON on the left and it will be formatted here, or an error will point to the exact line.</EmptyState>
           ) : result && !result.ok ? (
             <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4">
-              <p className="text-sm font-semibold text-destructive">Could not process JSON</p>
+              <p className="text-sm font-semibold text-destructive">
+                {result.tooDeep ? 'Could not process JSON' : 'Could not parse JSON'}
+              </p>
               <p className="mt-1 text-sm leading-relaxed break-words text-destructive/90">{result.error}</p>
               {result.line ? (
                 <p className="mt-2 font-mono text-xs text-destructive">

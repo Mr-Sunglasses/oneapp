@@ -51,6 +51,7 @@ describe('JSON formatter logic', () => {
     expect(result.line).toBe(3);
     expect(result.column).toBeGreaterThan(1);
     expect(result.error.length).toBeGreaterThan(0);
+    expect(result.tooDeep).toBeFalsy();
   });
 
   it('rejects empty input', () => {
@@ -66,12 +67,18 @@ describe('JSON formatter logic', () => {
     const deep = `${'['.repeat(MAX_JSON_DEPTH + 2)}1${']'.repeat(MAX_JSON_DEPTH + 2)}`;
     for (const result of [formatJson(deep), formatJson(deep, { indent: 2, sortKeys: true }), minifyJson(deep, true)]) {
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.error).toContain('nested');
+      if (!result.ok) {
+        expect(result.error).toContain('nested');
+        expect(result.tooDeep).toBe(true);
+      }
     }
     const extremelyDeep = `${'['.repeat(100000)}1${']'.repeat(100000)}`;
     const overflow = formatJson(extremelyDeep);
     expect(overflow.ok).toBe(false);
-    if (!overflow.ok) expect(overflow.error).toContain('nested');
+    if (!overflow.ok) {
+      expect(overflow.error).toContain('nested');
+      expect(overflow.tooDeep).toBe(true);
+    }
 
     const shallow = formatJson(`${'['.repeat(20)}1${']'.repeat(20)}`);
     expect(shallow.ok).toBe(true);
