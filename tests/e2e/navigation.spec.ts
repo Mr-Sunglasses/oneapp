@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { activeTool } from './helpers';
 import { tools } from '../../src/tools/registry';
 
 test.describe('shell, search and theme', () => {
@@ -167,7 +168,9 @@ test.describe('shell, search and theme', () => {
     expect(await qr.getAttribute('href')).toMatch(/^\/t\/qr-code-generator#i=/);
     await qr.click();
     await expect(page).toHaveURL(/\/t\/qr-code-generator#i=/);
-    await expect(page.locator('#qr-text')).toHaveValue('https://example.com/shared');
+    const tool = activeTool(page);
+    await tool.waitFor({ timeout: 20_000 });
+    await expect(tool.locator('#qr-text')).toHaveValue('https://example.com/shared');
   });
 
   test('share target landing handles a missing or invalid file share gracefully', async ({ page }) => {

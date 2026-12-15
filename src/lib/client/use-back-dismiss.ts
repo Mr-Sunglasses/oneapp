@@ -13,9 +13,17 @@ let sequence = 0;
  * has been popped, and only then runs `action` (used for result navigation so
  * the back gesture can never undo the navigation).
  */
-export function useBackDismiss(open: boolean, onClose: () => void): { dismissThen: (action: () => void) => void } {
+export function useBackDismiss(
+  open: boolean,
+  onClose: () => void,
+): {
+  dismissThen: (action: () => void) => void;
+  /** Close because a client navigation is replacing the sheet's history entry. */
+  closeForReplacement: () => void;
+} {
   const closeRef = useRef(onClose);
   const afterActionRef = useRef<(() => void) | null>(null);
+  const replacedRef = useRef(false);
 
   useEffect(() => {
     closeRef.current = onClose;
@@ -24,6 +32,7 @@ export function useBackDismiss(open: boolean, onClose: () => void): { dismissThe
   useEffect(() => {
     if (!open) return;
     sequence += 1;
+    replacedRef.current = false;
     const token = `sheet-${Date.now()}-${sequence}`;
     const previous = window.history.state as Record<string, unknown> | null;
     window.history.pushState({ ...(previous ?? {}), __oneappSheet: token }, '');
@@ -41,6 +50,13 @@ export function useBackDismiss(open: boolean, onClose: () => void): { dismissThe
       const state = window.history.state as Record<string, unknown> | null;
       if (active && state?.__oneappSheet === token) {
         active = false;
+        if (replacedRef.current) {
+          // The upcoming client navigation replaces this history entry, so
+          // popping it here would undo the navigation.
+          replacedRef.current = false;
+          afterActionRef.current = null;
+          return;
+        }
         const after = afterActionRef.current;
         afterActionRef.current = null;
         if (after) {
@@ -64,5 +80,11 @@ export function useBackDismiss(open: boolean, onClose: () => void): { dismissThe
     closeRef.current();
   }, []);
 
-  return { dismissThen };
+  const closeForReplacement = useCallback(() => {
+    replacedRef.current = true;
+    afterActionRef.current = null;
+    closeRef.current();
+  }, []);
+
+  return { dismissThen, closeForReplacement };
 }

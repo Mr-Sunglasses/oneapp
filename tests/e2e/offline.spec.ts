@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { activeTool } from './helpers';
 
 /**
  * Verifies the Phase 2 installable/offline promises in a production build:
@@ -20,9 +21,9 @@ test('a visited browser tool works offline through the service worker', async ({
 
   // Opening the tool while online populates the runtime cache with HTML and chunks.
   await page.goto('/t/word-counter');
-  await page.getByRole('heading', { level: 1, name: 'Word and character counter' }).waitFor();
-  await expect(page.getByText('Loading tool…')).toHaveCount(0);
-  await page.locator('[data-tool-ready="true"]').waitFor();
+  const tool = activeTool(page);
+  await tool.waitFor({ timeout: 20_000 });
+  await expect(tool.getByRole('heading', { level: 1, name: 'Word and character counter' })).toBeVisible();
   // Wait for both the page HTML and its static chunks to land in the runtime cache.
   await expect
     .poll(
@@ -43,13 +44,14 @@ test('a visited browser tool works offline through the service worker', async ({
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { level: 1, name: 'Word and character counter' })).toBeVisible({ timeout: 15_000 });
-  await page.locator('[data-tool-ready="true"]').waitFor({ timeout: 15_000 });
+  const reloaded = activeTool(page);
+  await reloaded.waitFor({ timeout: 15_000 });
+  await expect(reloaded.getByRole('heading', { level: 1, name: 'Word and character counter' })).toBeVisible({ timeout: 15_000 });
 
   // The tool is actually usable offline, not just its HTML shell.
-  await page.locator('#counter-text').fill('Offline counting still works');
-  await expect(page.locator('section[aria-label="Counts"] p.text-4xl')).toHaveText('4');
-  await page.getByRole('button', { name: 'Copy stats' }).first().click();
+  await reloaded.locator('#counter-text').fill('Offline counting still works');
+  await expect(reloaded.locator('section[aria-label="Counts"] p.text-4xl')).toHaveText('4');
+  await reloaded.getByRole('button', { name: 'Copy stats' }).first().click();
 
   await context.setOffline(false);
 });

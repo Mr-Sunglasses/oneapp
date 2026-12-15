@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, LayoutGrid, Search } from 'lucide-react';
 import { useKeyboardOpen } from '@/lib/client/hooks';
@@ -8,6 +7,7 @@ import { usePrefs } from '@/lib/client/prefs';
 import { cn } from '@/lib/utils';
 import { useShell } from '@/components/shell/ShellContext';
 import { THEME_LABELS, ThemeIcon } from '@/components/shell/ThemeToggle';
+import { PendingLink } from '@/components/shell/PendingLink';
 
 /**
  * Phone navigation: four large bottom tabs above the home-indicator safe area.
@@ -42,12 +42,12 @@ export function BottomNav({ searchOpen }: { searchOpen: boolean }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
-        <Link href="/" aria-current={homeActive ? 'page' : undefined} className={itemClasses(homeActive)}>
+        <PendingLink href="/" aria-current={homeActive ? 'page' : undefined} className={itemClasses(homeActive)}>
           <span className={iconWrap(homeActive)}>
             <Home className={cn('size-[21px]', homeActive && 'stroke-[2.2]')} aria-hidden="true" />
           </span>
           <span>Home</span>
-        </Link>
+        </PendingLink>
 
         <button
           type="button"
@@ -62,12 +62,12 @@ export function BottomNav({ searchOpen }: { searchOpen: boolean }) {
           <span>Search</span>
         </button>
 
-        <Link href="/#all-tools" className={itemClasses(false)}>
+        <PendingLink href="/#all-tools" className={itemClasses(false)}>
           <span className={iconWrap(false)}>
             <LayoutGrid className="size-[21px]" aria-hidden="true" />
           </span>
           <span>All tools</span>
-        </Link>
+        </PendingLink>
 
         <button type="button" onClick={cycleTheme} aria-label={themeLabel} title={themeLabel} className={itemClasses(false)}>
           <span className={iconWrap(false)}>

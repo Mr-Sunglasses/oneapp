@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ShieldCheck, Server } from 'lucide-react';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
@@ -11,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { CapabilityNotice } from '@/components/tool/CapabilityNotice';
 import { ActionBar } from '@/components/tool/ActionBar';
+import { PendingLink } from '@/components/shell/PendingLink';
 
 /**
  * The one layout every tool uses. Phone: single column, input → options →
@@ -62,12 +62,12 @@ export function ToolShell({
           Back
         </button>
         <span className="text-muted-foreground/50" aria-hidden="true">/</span>
-        <Link
+        <PendingLink
           href={`/c/${category.id}`}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
         >
           {category.name}
-        </Link>
+        </PendingLink>
       </div>
 
       <header className="mb-5 flex items-start gap-3.5">
