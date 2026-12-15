@@ -3,13 +3,15 @@
 import { Eraser } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import meta from './meta';
-import { analyzeText, formatDuration, formatStats } from './logic';
-import { usePastedInput } from '@/lib/client/hooks';
+import { analyzeText, formatDuration, formatStats, validateWordCounterInput } from './logic';
+import { useDebouncedValue, usePastedInput } from '@/lib/client/hooks';
+import { TEXT_DEBOUNCE_MS } from '@/lib/input-caps';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel } from '@/components/tool/OutputPanel';
 import { PasteButton } from '@/components/tool/PasteButton';
 import { CopyButton } from '@/components/tool/CopyButton';
 import { ShareButton } from '@/components/tool/ShareButton';
+import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/label';
@@ -30,7 +32,13 @@ export default function WordCounterTool() {
     if (prefill !== null) setText(prefill);
   }, [prefill]);
 
-  const stats = useMemo(() => analyzeText(text), [text]);
+  const debouncedText = useDebouncedValue(text, TEXT_DEBOUNCE_MS);
+  const updating = text !== debouncedText;
+  const validation = useMemo(() => validateWordCounterInput(debouncedText), [debouncedText]);
+  const stats = useMemo(
+    () => analyzeText(validation.ok ? debouncedText : ''),
+    [validation.ok, debouncedText],
+  );
   const statsText = useMemo(() => formatStats(stats), [stats]);
 
   return (
@@ -67,36 +75,42 @@ export default function WordCounterTool() {
       </div>
 
       <div className="min-w-0">
-        <OutputPanel title="Counts">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2 rounded-xl bg-primary/8 p-4">
-              <p className="text-xs font-bold tracking-wider text-primary uppercase">Words</p>
-              <p className="mt-1 text-4xl font-extrabold tracking-tight text-foreground tabular-nums">
-                {stats.words.toLocaleString('en-US')}
-              </p>
+        <OutputPanel title="Counts" actions={updating ? <Badge tone="info">Updating…</Badge> : null}>
+          {!validation.ok ? (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4 text-sm text-destructive">
+              {validation.error}
             </div>
-            {STAT_CARDS.map((card) => (
-              <div key={card.key} className="rounded-xl border border-border bg-background/60 p-3.5">
-                <p className="text-xs font-semibold text-muted-foreground">{card.label}</p>
-                <p className="mt-0.5 text-2xl font-bold text-foreground tabular-nums">
-                  {stats[card.key].toLocaleString('en-US')}
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2 rounded-xl bg-primary/8 p-4">
+                <p className="text-xs font-bold tracking-wider text-primary uppercase">Words</p>
+                <p className="mt-1 text-4xl font-extrabold tracking-tight text-foreground tabular-nums">
+                  {stats.words.toLocaleString('en-US')}
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{card.hint}</p>
               </div>
-            ))}
-            <div className="col-span-2 grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/60 p-3.5">
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground">Reading time</p>
-                <p className="mt-0.5 text-lg font-bold text-foreground">{formatDuration(stats.readingSeconds)}</p>
-                <p className="text-[11px] text-muted-foreground">At 200 words / min</p>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground">Speaking time</p>
-                <p className="mt-0.5 text-lg font-bold text-foreground">{formatDuration(stats.speakingSeconds)}</p>
-                <p className="text-[11px] text-muted-foreground">At 130 words / min</p>
+              {STAT_CARDS.map((card) => (
+                <div key={card.key} className="rounded-xl border border-border bg-background/60 p-3.5">
+                  <p className="text-xs font-semibold text-muted-foreground">{card.label}</p>
+                  <p className="mt-0.5 text-2xl font-bold text-foreground tabular-nums">
+                    {stats[card.key].toLocaleString('en-US')}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{card.hint}</p>
+                </div>
+              ))}
+              <div className="col-span-2 grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Reading time</p>
+                  <p className="mt-0.5 text-lg font-bold text-foreground">{formatDuration(stats.readingSeconds)}</p>
+                  <p className="text-[11px] text-muted-foreground">At 200 words / min</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Speaking time</p>
+                  <p className="mt-0.5 text-lg font-bold text-foreground">{formatDuration(stats.speakingSeconds)}</p>
+                  <p className="text-[11px] text-muted-foreground">At 130 words / min</p>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </OutputPanel>
       </div>
     </ToolShell>

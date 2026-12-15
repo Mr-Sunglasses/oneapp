@@ -6,6 +6,7 @@ import {
   isSqlDialect,
   isSqlKeywordCase,
   KEYWORD_CASES,
+  MAX_SQL_BYTES,
   SQL_DIALECT_HELP,
   SQL_DIALECT_LABELS,
   SQL_DIALECTS,
@@ -92,5 +93,14 @@ describe('sql-formatter logic', () => {
     expect(cleanSqlErrorMessage(new Error('boom'))).toBe('Could not format this SQL: boom');
     expect(cleanSqlErrorMessage('')).toBe('Could not format this SQL. Check the syntax or try a different dialect.');
     expect(cleanSqlErrorMessage(new Error(`Parse error: ${'x'.repeat(500)}`))).toHaveLength(300);
+  });
+
+  it('rejects input over the 500 KB cap before formatting', () => {
+    const result = formatSql(`select ${'a'.repeat(MAX_SQL_BYTES)}`);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('500 KB');
+      expect(result.error).toContain('over the');
+    }
   });
 });

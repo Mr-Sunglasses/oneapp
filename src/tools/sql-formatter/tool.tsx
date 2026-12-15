@@ -15,6 +15,7 @@ import {
   type SqlKeywordCase,
 } from './logic';
 import { useDebouncedValue, usePastedInput } from '@/lib/client/hooks';
+import { TEXT_DEBOUNCE_MS } from '@/lib/input-caps';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -43,7 +44,7 @@ export default function SqlFormatterTool() {
     if (prefill !== null) setInput(prefill);
   }, [prefill]);
 
-  const debouncedInput = useDebouncedValue(input, 150);
+  const debouncedInput = useDebouncedValue(input, TEXT_DEBOUNCE_MS);
   const result = useMemo(() => {
     if (!debouncedInput.trim()) return null;
     return formatSql(debouncedInput, { dialect, keywordCase, indent });

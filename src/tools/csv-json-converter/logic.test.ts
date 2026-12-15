@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvToJson, jsonToCsv } from './logic';
+import { csvToJson, jsonToCsv, MAX_CSV_JSON_BYTES } from './logic';
 
 describe('CSV and JSON converter', () => {
   it('converts CSV with headers to JSON and keeps columns', () => {
@@ -50,5 +50,15 @@ describe('CSV and JSON converter', () => {
     expect(jsonToCsv('{bad').ok).toBe(false);
     expect(jsonToCsv('[1,2]').ok).toBe(false);
     expect(jsonToCsv('"text"').ok).toBe(false);
+  });
+
+  it('rejects input over the 1 MB cap in both directions', () => {
+    const csvResult = csvToJson('a,b\n' + 'x,y\n'.repeat(MAX_CSV_JSON_BYTES / 4 + 1));
+    expect(csvResult.ok).toBe(false);
+    if (!csvResult.ok) expect(csvResult.error).toContain('1 MB');
+
+    const jsonResult = jsonToCsv('[]' + ' '.repeat(MAX_CSV_JSON_BYTES));
+    expect(jsonResult.ok).toBe(false);
+    if (!jsonResult.ok) expect(jsonResult.error).toContain('1 MB');
   });
 });

@@ -94,8 +94,10 @@ describe('zip-tool logic', () => {
     if (large.ok) expect(large.warning).toContain('large');
     expect(validateZipInputFile({ name: 'huge.bin', type: '', size: 101 * 1024 * 1024 }).ok).toBe(false);
 
-    const added = addZipItems([], [input('a.txt'), input('a.txt'), input('b.txt', 200)]);
+    const first = input('a.txt');
+    const added = addZipItems([], [first, { id: 'duplicate-id', file: first.file }, input('b.txt', 200)]);
     expect(added.items.map((item) => item.name)).toEqual(['a.txt', 'b.txt']);
+    expect(added.warnings.some((warning) => warning.includes('already in the list'))).toBe(true);
     expect(totalZipBytes(added.items)).toBe(300);
 
     const tooMany = addZipItems([], Array.from({ length: MAX_ZIP_FILES + 2 }, (_, i) => input(`f${i}.txt`)));
@@ -105,6 +107,50 @@ describe('zip-tool logic', () => {
     const tooLarge = addZipItems([], [input('a.bin', 60 * 1024 * 1024), input('b.bin', 60 * 1024 * 1024)]);
     expect(tooLarge.items).toHaveLength(1);
     expect(tooLarge.errors[0]).toContain('100 MB');
+  });
+
+  it('keeps distinct files with the same name and size, and skips only re-selected File objects', () => {
+    const first = { name: 'report.pdf', type: 'application/pdf', size: 4, lastModified: 1000 };
+    const second = { name: 'report.pdf', type: 'application/pdf', size: 4, lastModified: 1000 };
+    const both = addZipItems([], [
+      { id: '1', file: first },
+      { id: '2', file: second },
+    ]);
+    expect(both.items.map((item) => item.id)).toEqual(['1', '2']);
+    expect(both.warnings).toEqual([]);
+
+    // Re-selecting the exact same File object is still skipped, with a notice.
+    const reselected = addZipItems(both.items, [{ id: '3', file: first }]);
+    expect(reselected.items.map((item) => item.id)).toEqual(['1', '2']);
+    expect(reselected.warnings[0]).toContain('already in the list');
+
+    // Both files make it into the archive under unique entry names.
+    const built = createZipArchive([
+      { name: first.name, data: enc('one!') },
+      { name: second.name, data: enc('two!') },
+    ]);
+    expect(built.entries.map((entry) => entry.name)).toEqual(['report.pdf', 'report (2).pdf']);
+    const unzipped = unzipSync(built.bytes);
+    expect(dec(unzipped['report.pdf']!)).toBe('one!');
+    expect(dec(unzipped['report (2).pdf']!)).toBe('two!');
+  });
+
+  it('uses name+size+lastModified only when file identity is unavailable', () => {
+    const existing: ZipItem[] = [
+      { id: '1', name: 'a.txt', size: 10, type: 'text/plain', lastModified: 500 },
+    ];
+    const byMetadata = addZipItems(existing, [
+      { id: '2', file: { name: 'a.txt', type: 'text/plain', size: 10, lastModified: 500 } },
+    ]);
+    expect(byMetadata.items).toHaveLength(1);
+    expect(byMetadata.warnings[0]).toContain('already in the list');
+
+    // Without lastModified, matching name+size alone must never drop a file.
+    const noMetadata = addZipItems(
+      [{ id: '1', name: 'a.txt', size: 10, type: 'text/plain' }],
+      [{ id: '2', file: { name: 'a.txt', type: 'text/plain', size: 10 } }],
+    );
+    expect(noMetadata.items).toHaveLength(2);
   });
 
   it('moves and removes selected files', () => {

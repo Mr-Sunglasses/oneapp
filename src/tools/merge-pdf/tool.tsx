@@ -73,10 +73,7 @@ export default function MergePdfTool() {
       filesMapRef.current.set(id, file);
       return { id, file };
     });
-    const merged = addPdfItems(
-      items.map(({ id, name, size, type }) => ({ id, name, size, type })),
-      incoming,
-    );
+    const merged = addPdfItems(items, incoming);
     const keptIds = new Set(merged.items.map((item) => item.id));
     for (const id of [...filesMapRef.current.keys()]) {
       if (incoming.some((entry) => entry.id === id) && !keptIds.has(id)) filesMapRef.current.delete(id);

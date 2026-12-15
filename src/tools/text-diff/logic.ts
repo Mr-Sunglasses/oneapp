@@ -1,4 +1,18 @@
 import { createTwoFilesPatch, diffLines } from 'diff';
+import { checkTextInputSize, MAX_DIFF_BYTES } from '@/lib/input-caps';
+
+export { MAX_DIFF_BYTES };
+
+export type DiffInputValidation = { ok: true } | { ok: false; error: string };
+
+/** Reject oversized sides before running diff/patch so the main thread stays responsive. */
+export function validateDiffInput(left: string, right: string): DiffInputValidation {
+  const leftCheck = checkTextInputSize(left, MAX_DIFF_BYTES, 'The original text');
+  if (!leftCheck.ok) return { ok: false, error: leftCheck.error };
+  const rightCheck = checkTextInputSize(right, MAX_DIFF_BYTES, 'The changed text');
+  if (!rightCheck.ok) return { ok: false, error: rightCheck.error };
+  return { ok: true };
+}
 
 export type DiffKind = 'same' | 'add' | 'remove';
 export type DiffRow = {
@@ -21,6 +35,7 @@ function splitPartLines(value: string): string[] {
 
 /** Unified line-by-line rows with old/new line numbers. Pure and deterministic. */
 export function computeDiff(left: string, right: string, ignoreWhitespace = false): DiffRow[] {
+  if (!validateDiffInput(left, right).ok) return [];
   // A trailing newline at EOF is not a meaningful line change for this tool;
   // without this, adding a line at the end also re-marks the old last line.
   const parts = diffLines(left, right, { ignoreWhitespace, ignoreNewlineAtEof: true });
@@ -57,6 +72,7 @@ export function diffStats(rows: DiffRow[]): DiffStats {
 
 /** Standard unified patch, suitable for `git apply` / `patch -p1`. */
 export function buildPatch(left: string, right: string, ignoreWhitespace = false): string {
+  if (!validateDiffInput(left, right).ok) return '';
   return createTwoFilesPatch('original.txt', 'changed.txt', left, right, '', '', { context: 3, ignoreWhitespace });
 }
 

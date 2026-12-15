@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import meta from './meta';
-import { previewDocument, renderMarkdown } from './logic';
+import { previewDocument, renderMarkdown, validateMarkdownInput } from './logic';
+import { useDebouncedValue } from '@/lib/client/hooks';
+import { TEXT_DEBOUNCE_MS } from '@/lib/input-caps';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel } from '@/components/tool/OutputPanel';
 import { CopyButton } from '@/components/tool/CopyButton';
 import { DownloadButton } from '@/components/tool/DownloadButton';
 import { PasteButton } from '@/components/tool/PasteButton';
+import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/ui/label';
 
@@ -17,11 +20,17 @@ export default function MarkdownEditorTool() {
   const [source, setSource] = useState(SAMPLE);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
-  const rendered = useMemo(() => (hydrated ? renderMarkdown(source) : { html: '', safe: false }), [hydrated, source]);
+  const debouncedSource = useDebouncedValue(source, TEXT_DEBOUNCE_MS);
+  const updating = source !== debouncedSource;
+  const validation = useMemo(() => validateMarkdownInput(debouncedSource), [debouncedSource]);
+  const rendered = useMemo(
+    () => (hydrated && validation.ok ? renderMarkdown(debouncedSource) : { html: '', safe: false }),
+    [hydrated, validation.ok, debouncedSource],
+  );
   const documentHtml = useMemo(() => previewDocument(rendered.html), [rendered.html]);
 
   return (
-    <ToolShell meta={meta} actions={<><CopyButton value={source} label="Copy Markdown" /><DownloadButton data={rendered.html} filename="document.html" mime="text/html" label="Export HTML" /><PasteButton onPaste={setSource} label="Paste" /></>}>
+    <ToolShell meta={meta} actions={<><CopyButton value={source} label="Copy Markdown" /><DownloadButton data={validation.ok && rendered.html ? rendered.html : null} filename="document.html" mime="text/html" label="Export HTML" /><PasteButton onPaste={setSource} label="Paste" /></>}>
       <div className="min-w-0 space-y-4">
         <section className="rounded-xl border border-border bg-card p-4">
           <Field label="Markdown" htmlFor="markdown-input"><Textarea id="markdown-input" value={source} onChange={(event) => setSource(event.target.value)} rows={20} className="min-h-[26rem] font-mono text-sm" spellCheck={false} /></Field>
@@ -29,14 +38,18 @@ export default function MarkdownEditorTool() {
         </section>
       </div>
       <div className="min-w-0">
-        <OutputPanel title="Preview">
-          {hydrated ? (
+        <OutputPanel title="Preview" actions={updating ? <Badge tone="info">Rendering…</Badge> : null}>
+          {!hydrated ? (
+            <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">The safe preview will appear once the editor loads.</p>
+          ) : !validation.ok ? (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4 text-sm text-destructive">
+              {validation.error}
+            </div>
+          ) : (
             <>
               <iframe title="Markdown preview" sandbox="" srcDoc={documentHtml} className="h-[32rem] w-full rounded-xl border border-border bg-white" />
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">HTML is sanitised with DOMPurify and rendered in a sandboxed iframe with scripts disabled.</p>
             </>
-          ) : (
-            <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">The safe preview will appear once the editor loads.</p>
           )}
         </OutputPanel>
       </div>

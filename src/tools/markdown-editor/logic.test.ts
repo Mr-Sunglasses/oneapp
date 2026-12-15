@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { previewDocument, renderMarkdown } from './logic';
+import { MAX_MARKDOWN_BYTES, previewDocument, renderMarkdown, validateMarkdownInput } from './logic';
 
 vi.mock('dompurify', () => ({
   default: {
@@ -50,5 +50,16 @@ describe('markdown renderer', () => {
     expect(doc).toContain('<p>Hello</p>');
     expect(doc).toContain('prefers-color-scheme:dark');
     expect(() => previewDocument('')).not.toThrow();
+  });
+
+  it('caps oversized Markdown and skips rendering it', () => {
+    expect(validateMarkdownInput('# ok')).toEqual({ ok: true });
+    const oversized = '#'.repeat(MAX_MARKDOWN_BYTES + 1);
+    const validation = validateMarkdownInput(oversized);
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) expect(validation.error).toContain('1 MB');
+
+    vi.stubGlobal('window', {});
+    expect(renderMarkdown(oversized)).toEqual({ html: '', safe: false });
   });
 });

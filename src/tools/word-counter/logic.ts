@@ -1,3 +1,14 @@
+import { checkTextInputSize, MAX_WORD_COUNTER_BYTES } from '@/lib/input-caps';
+
+export { MAX_WORD_COUNTER_BYTES };
+
+export type WordCounterValidation = { ok: true } | { ok: false; error: string };
+
+export function validateWordCounterInput(text: string): WordCounterValidation {
+  const check = checkTextInputSize(text, MAX_WORD_COUNTER_BYTES, 'This text');
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
+
 export type TextStats = {
   words: number;
   characters: number;

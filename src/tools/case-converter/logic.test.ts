@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertCase, splitWords } from './logic';
+import { convertCase, MAX_CASE_CONVERTER_BYTES, splitWords, validateCaseConverterInput } from './logic';
 
 describe('case converter', () => {
   it('splits words across separators and camel boundaries', () => {
@@ -26,5 +26,14 @@ describe('case converter', () => {
   it('handles unicode and empty input', () => {
     expect(convertCase('münchen café', 'pascal')).toBe('MünchenCafé');
     expect(convertCase('', 'upper')).toBe('');
+  });
+
+  it('caps oversized input', () => {
+    expect(validateCaseConverterInput('hello')).toEqual({ ok: true });
+    const oversized = 'a'.repeat(MAX_CASE_CONVERTER_BYTES + 1);
+    const validation = validateCaseConverterInput(oversized);
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) expect(validation.error).toContain('1 MB');
+    expect(convertCase(oversized, 'upper')).toBe('');
   });
 });

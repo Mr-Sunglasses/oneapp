@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import meta from './meta';
 import { COMMON_BASES, parseInBase } from './logic';
 import { ToolShell } from '@/components/tool/ToolShell';
@@ -8,6 +8,7 @@ import { OutputPanel } from '@/components/tool/OutputPanel';
 import { CopyButton } from '@/components/tool/CopyButton';
 import { ShareButton } from '@/components/tool/ShareButton';
 import { PasteButton } from '@/components/tool/PasteButton';
+import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
@@ -15,8 +16,13 @@ import { Field } from '@/components/ui/label';
 export default function NumberBaseConverterTool() {
   const [input, setInput] = useState('');
   const [base, setBase] = useState(10);
-  const result = parseInBase(input, base);
-  const values = result.ok ? COMMON_BASES.map((item) => ({ base: item, value: result.value.toString(item) })) : [];
+  const deferredInput = useDeferredValue(input);
+  const pending = input !== deferredInput;
+  const result = useMemo(() => parseInBase(deferredInput, base), [deferredInput, base]);
+  const values = useMemo(
+    () => (result.ok ? COMMON_BASES.map((item) => ({ base: item, value: result.value.toString(item) })) : []),
+    [result],
+  );
   const copy = values.map((item) => `${item.base}: ${item.value}`).join('\n');
 
   return (
@@ -24,7 +30,7 @@ export default function NumberBaseConverterTool() {
       <div className="min-w-0 space-y-4">
         <section className="rounded-xl border border-border bg-card p-4">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
-            <Field label="Number" htmlFor="base-input" hint={!result.ok && input ? result.error : 'Prefixes 0x, 0b and 0o are accepted and ignored in favour of the selected base.'}>
+            <Field label="Number" htmlFor="base-input" hint={pending ? 'Converting…' : !result.ok && input ? result.error : 'Prefixes 0x, 0b and 0o are accepted and ignored in favour of the selected base.'}>
               <Input id="base-input" value={input} onChange={(event) => setInput(event.target.value)} placeholder="255" inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="font-mono" />
             </Field>
             <Field label="Input base" htmlFor="base-select">
@@ -37,8 +43,10 @@ export default function NumberBaseConverterTool() {
         </section>
       </div>
       <div className="min-w-0">
-        <OutputPanel title="Converted values">
-          {!input ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Enter a number to see it in every common base.</p> : !result.ok ? (
+        <OutputPanel title="Converted values" actions={pending ? <Badge tone="info">Converting…</Badge> : null}>
+          {!input ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Enter a number to see it in every common base.</p> : pending && !result.ok ? (
+            <div role="status" className="flex min-h-36 items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">Converting…</div>
+          ) : !result.ok ? (
             <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4 text-sm text-destructive">{result.error}</div>
           ) : (
             <div className="space-y-2">

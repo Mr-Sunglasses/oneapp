@@ -25,11 +25,50 @@ describe('merge PDF logic', () => {
     expect(validatePdfFile({ name: 'huge.pdf', type: 'application/pdf', size: 51 * 1024 * 1024 }).ok).toBe(false);
   });
 
-  it('adds files, skips duplicates and reports invalid input', () => {
-    const result = addPdfItems([], [pdf('a.pdf'), pdf('a.pdf'), { id: 'x', file: { name: 'notes.txt', type: 'text/plain', size: 5 } }, pdf('b.pdf', 2000)]);
+  it('adds files, skips duplicate selections and reports invalid input', () => {
+    const first = pdf('a.pdf');
+    const result = addPdfItems([], [
+      first,
+      { id: 'duplicate-id', file: first.file },
+      { id: 'x', file: { name: 'notes.txt', type: 'text/plain', size: 5 } },
+      pdf('b.pdf', 2000),
+    ]);
     expect(result.items.map((item) => item.name)).toEqual(['a.pdf', 'b.pdf']);
     expect(result.errors).toHaveLength(1);
+    expect(result.warnings.some((warning) => warning.includes('already in the list'))).toBe(true);
     expect(totalPdfBytes(result.items)).toBe(3000);
+  });
+
+  it('keeps distinct PDFs with the same name and size, and skips only re-selected File objects', () => {
+    const first = { name: 'report.pdf', type: 'application/pdf', size: 4, lastModified: 1000 };
+    const second = { name: 'report.pdf', type: 'application/pdf', size: 4, lastModified: 1000 };
+    const both = addPdfItems([], [
+      { id: '1', file: first },
+      { id: '2', file: second },
+    ]);
+    expect(both.items.map((item) => item.id)).toEqual(['1', '2']);
+    expect(both.warnings).toEqual([]);
+
+    const reselected = addPdfItems(both.items, [{ id: '3', file: first }]);
+    expect(reselected.items.map((item) => item.id)).toEqual(['1', '2']);
+    expect(reselected.warnings[0]).toContain('already in the list');
+  });
+
+  it('uses name+size+lastModified only when file identity is unavailable', () => {
+    const existing: PdfItem[] = [
+      { id: '1', name: 'a.pdf', size: 10, type: 'application/pdf', lastModified: 500 },
+    ];
+    const byMetadata = addPdfItems(existing, [
+      { id: '2', file: { name: 'a.pdf', type: 'application/pdf', size: 10, lastModified: 500 } },
+    ]);
+    expect(byMetadata.items).toHaveLength(1);
+    expect(byMetadata.warnings[0]).toContain('already in the list');
+
+    const noMetadata = addPdfItems(
+      [{ id: '1', name: 'a.pdf', size: 10, type: 'application/pdf' }],
+      [{ id: '2', file: { name: 'a.pdf', type: 'application/pdf', size: 10 } }],
+    );
+    expect(noMetadata.items).toHaveLength(2);
   });
 
   it('enforces file count and total size caps', () => {

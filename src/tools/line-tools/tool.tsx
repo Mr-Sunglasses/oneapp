@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import meta from './meta';
-import { applyLineTools, DEFAULT_LINE_OPTIONS, type LineToolsOptions } from './logic';
+import { applyLineTools, DEFAULT_LINE_OPTIONS, validateLineToolsInput, type LineToolsOptions } from './logic';
+import { useDebouncedValue } from '@/lib/client/hooks';
+import { TEXT_DEBOUNCE_MS } from '@/lib/input-caps';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
 import { CopyButton } from '@/components/tool/CopyButton';
 import { DownloadButton } from '@/components/tool/DownloadButton';
 import { ShareButton } from '@/components/tool/ShareButton';
 import { PasteButton } from '@/components/tool/PasteButton';
+import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -26,7 +29,13 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 export default function LineToolsTool() {
   const [text, setText] = useState('');
   const [options, setOptions] = useState<LineToolsOptions>(DEFAULT_LINE_OPTIONS);
-  const output = applyLineTools(text, options);
+  const debouncedText = useDebouncedValue(text, TEXT_DEBOUNCE_MS);
+  const updating = text !== debouncedText;
+  const validation = useMemo(() => validateLineToolsInput(debouncedText), [debouncedText]);
+  const output = useMemo(
+    () => (validation.ok ? applyLineTools(debouncedText, options) : ''),
+    [validation.ok, debouncedText, options],
+  );
   const update = <K extends keyof LineToolsOptions>(key: K, value: LineToolsOptions[K]) => setOptions((current) => ({ ...current, [key]: value }));
 
   return (
@@ -69,8 +78,12 @@ export default function LineToolsTool() {
         </section>
       </div>
       <div className="min-w-0">
-        <OutputPanel title="Result">
-          {output ? (
+        <OutputPanel title="Result" actions={updating ? <Badge tone="info">Updating…</Badge> : null}>
+          {!validation.ok ? (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 p-4 text-sm text-destructive">
+              {validation.error}
+            </div>
+          ) : output ? (
             <pre className="max-h-[32rem] overflow-auto rounded-xl border border-border bg-background/60 p-4 font-mono text-sm leading-relaxed whitespace-pre">{output}</pre>
           ) : (
             <EmptyState>Processed lines appear here.</EmptyState>

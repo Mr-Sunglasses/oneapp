@@ -1,7 +1,19 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { checkTextInputSize, MAX_MARKDOWN_BYTES } from '@/lib/input-caps';
+
+export { MAX_MARKDOWN_BYTES };
+
+export type MarkdownInputValidation = { ok: true } | { ok: false; error: string };
+
+export function validateMarkdownInput(markdown: string): MarkdownInputValidation {
+  const check = checkTextInputSize(markdown, MAX_MARKDOWN_BYTES, 'This Markdown');
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
 
 export function renderMarkdown(markdown: string): { html: string; safe: boolean } {
+  // Never run marked/DOMPurify on an oversized paste.
+  if (!validateMarkdownInput(markdown).ok) return { html: '', safe: false };
   // Without a DOM we cannot run DOMPurify, so never return unsanitised HTML.
   if (typeof window === 'undefined') return { html: '', safe: false };
   const raw = marked.parse(markdown, { async: false, gfm: true, breaks: true }) as string;
