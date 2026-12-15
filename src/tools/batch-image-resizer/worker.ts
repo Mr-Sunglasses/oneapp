@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '../../lib/image-dimensions';
 import {
   clampQuality,
   computeTargetSize,
@@ -27,18 +28,11 @@ type ResizeResult = {
   sourceHeight: number;
 };
 
-const MAX_DECODED_PIXELS = 50_000_000;
-
-function assertWithinPixelLimit(width: number, height: number): void {
-  if (width <= 0 || height <= 0) throw new Error('Image has no pixels.');
-  if (width * height > MAX_DECODED_PIXELS) {
-    throw new Error(`Image is too large to resize (${width} × ${height} pixels; limit is 50 megapixels).`);
-  }
-}
-
 async function resize(file: File, options: ResizeOptions): Promise<ResizeResult> {
   const info = RESIZE_FORMATS[options.format];
   if (!info) throw new Error('Unsupported output format.');
+
+  await assertBlobWithinPixelLimit(file, 'resize');
 
   let bitmap: ImageBitmap;
   try {
@@ -48,7 +42,7 @@ async function resize(file: File, options: ResizeOptions): Promise<ResizeResult>
   }
 
   try {
-    assertWithinPixelLimit(bitmap.width, bitmap.height);
+    assertWithinPixelLimit(bitmap.width, bitmap.height, 'resize');
     const sourceWidth = bitmap.width;
     const sourceHeight = bitmap.height;
     const target = computeTargetSize(

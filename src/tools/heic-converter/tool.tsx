@@ -15,6 +15,7 @@ import {
   validateHeicFile,
   type HeicFormat,
 } from './logic';
+import { assertBlobWithinPixelLimit } from '@/lib/image-dimensions';
 import { useDebouncedValue } from '@/lib/client/hooks';
 import { formatBytes } from '@/lib/utils';
 import { useShell } from '@/components/shell/ShellContext';
@@ -110,6 +111,9 @@ export default function HeicConverterTool() {
     (async () => {
       let cleanup: (() => void) | null = null;
       try {
+        // HEIF/AVIF headers expose ispe dimensions; reject bombs before libheif allocates pixels.
+        await assertBlobWithinPixelLimit(file, 'convert');
+        if (cancelled || request !== requestRef.current) return;
         const { convertHeic, LibheifDecoder } = await import('@keeratita/heic-converter');
         if (cancelled || request !== requestRef.current) return;
         const decoder = new LibheifDecoder({
@@ -151,7 +155,11 @@ export default function HeicConverterTool() {
       } catch (caught) {
         if (cancelled || request !== requestRef.current) return;
         setResult(null);
-        setError(heicErrorMessage(heicErrorCode(caught)));
+        setError(
+          caught instanceof Error && caught.message.includes('too large')
+            ? caught.message
+            : heicErrorMessage(heicErrorCode(caught)),
+        );
       } finally {
         try {
           cleanup?.();

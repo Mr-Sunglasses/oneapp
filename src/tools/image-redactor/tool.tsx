@@ -7,7 +7,6 @@ import meta from './meta';
 import {
   clampQuality,
   isUsableRect,
-  MAX_DECODED_PIXELS,
   pixelBlockSize,
   previewSize,
   rectFromPoints,
@@ -22,6 +21,7 @@ import {
   type RedactMode,
   type Rect,
 } from './logic';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '@/lib/image-dimensions';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -110,30 +110,35 @@ export default function ImageRedactorTool() {
     }
     setLoading(true);
     exportRequestRef.current += 1;
-    createImageBitmap(file)
-      .then((image) => {
+    (async () => {
+      try {
+        await assertBlobWithinPixelLimit(file, 'redact');
+        const image = await createImageBitmap(file);
         if (cancelled) {
           image.close();
           return;
         }
-        if (image.width * image.height > MAX_DECODED_PIXELS) {
+        try {
+          assertWithinPixelLimit(image.width, image.height, 'redact');
+        } catch (caught) {
           image.close();
-          setError(
-            `Image is too large to redact (${image.width} × ${image.height} pixels; limit is 50 megapixels).`,
-          );
-          setLoading(false);
-          return;
+          throw caught;
         }
         current = image;
         setBitmap(image);
         setPreview(previewSize(image.width, image.height));
         setLoading(false);
-      })
-      .catch(() => {
+      } catch (caught) {
         if (cancelled) return;
-        setError('This image could not be decoded in the browser. Try a PNG, JPEG or WebP version of it.');
+        const reason = caught instanceof Error ? caught.message : '';
+        setError(
+          reason.includes('too large')
+            ? reason
+            : 'This image could not be decoded in the browser. Try a PNG, JPEG or WebP version of it.',
+        );
         setLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
       current?.close();

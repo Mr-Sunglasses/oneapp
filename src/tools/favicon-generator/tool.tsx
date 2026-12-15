@@ -20,6 +20,7 @@ import {
   type FaviconSpec,
   type FitMode,
 } from './logic';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '@/lib/image-dimensions';
 import { formatBytes } from '@/lib/utils';
 import { downloadBlob } from '@/lib/client/share';
 import { ToolShell } from '@/components/tool/ToolShell';
@@ -101,20 +102,32 @@ export default function FaviconGeneratorTool() {
     setBitmap(null);
     setDecodeError(null);
     if (!file) return;
-    createImageBitmap(file)
-      .then((created) => {
+    (async () => {
+      try {
+        await assertBlobWithinPixelLimit(file, 'generate icons');
+        const created = await createImageBitmap(file);
         if (cancelled) {
           created.close();
           return;
         }
-        setBitmap(created);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setBitmap(null);
-          setDecodeError('This image could not be decoded by the browser. Try a PNG, JPEG, WebP or SVG file.');
+        try {
+          assertWithinPixelLimit(created.width, created.height, 'generate icons');
+        } catch (caught) {
+          created.close();
+          throw caught;
         }
-      });
+        setBitmap(created);
+      } catch (caught) {
+        if (cancelled) return;
+        setBitmap(null);
+        const reason = caught instanceof Error ? caught.message : '';
+        setDecodeError(
+          reason.includes('too large')
+            ? reason
+            : 'This image could not be decoded by the browser. Try a PNG, JPEG, WebP or SVG file.',
+        );
+      }
+    })();
     return () => {
       cancelled = true;
     };

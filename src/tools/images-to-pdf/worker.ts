@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
 import { PDFDocument, type PDFImage } from '@cantoo/pdf-lib';
+import { assertBufferWithinPixelLimit, assertWithinPixelLimit } from '../../lib/image-dimensions';
 import { computeLayout, jpegExifOrientation, type OrientationOption, type PageSizeOption } from './logic';
 
 export type ImageInput = { name: string; type: string; data: ArrayBuffer };
@@ -40,9 +41,11 @@ async function embedTranscoded(output: PDFDocument, input: ImageInput, kind: Ima
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
     throw new Error('This browser cannot convert that image format');
   }
+  assertBufferWithinPixelLimit(input.data, 'add to a PDF');
   const blob = new Blob([input.data], { type: mimeFor(kind, input) });
   const bitmap = await createImageBitmap(blob);
   try {
+    assertWithinPixelLimit(bitmap.width, bitmap.height, 'add to a PDF');
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas is not available');
@@ -71,6 +74,8 @@ async function convert(
   for (let index = 0; index < inputs.length; index += 1) {
     const input = inputs[index]!;
     try {
+      // Check header dimensions before embedJpg/embedPng or createImageBitmap.
+      assertBufferWithinPixelLimit(input.data, 'add to a PDF');
       const kind = resolveKind(input);
       let image: PDFImage;
       if (kind === 'jpeg' && !options.reencode) {
@@ -91,8 +96,12 @@ async function convert(
       const page = output.addPage([layout.pageWidth, layout.pageHeight]);
       page.drawImage(image, { x: layout.x, y: layout.y, width: layout.width, height: layout.height });
       pages += 1;
-    } catch {
-      errors.push(`${input.name} could not be converted.`);
+    } catch (caught) {
+      if (caught instanceof Error && caught.message.includes('too large')) {
+        errors.push(`${input.name}: ${caught.message}`);
+      } else {
+        errors.push(`${input.name} could not be converted.`);
+      }
     }
     onProgress((index + 1) / inputs.length);
   }

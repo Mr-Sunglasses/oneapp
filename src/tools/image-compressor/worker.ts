@@ -1,5 +1,9 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import {
+  assertBlobWithinPixelLimit,
+  assertWithinPixelLimit,
+} from '../../lib/image-dimensions';
 import { COMPRESS_FORMATS, clampQuality, type CompressFormat } from './logic';
 
 type CompressOptions = {
@@ -14,18 +18,11 @@ type CompressResult = {
   height: number;
 };
 
-const MAX_DECODED_PIXELS = 50_000_000;
-
-function assertWithinPixelLimit(width: number, height: number): void {
-  if (width <= 0 || height <= 0) throw new Error('Image has no pixels.');
-  if (width * height > MAX_DECODED_PIXELS) {
-    throw new Error(`Image is too large to compress (${width} × ${height} pixels; limit is 50 megapixels).`);
-  }
-}
-
 async function compress(file: File, options: CompressOptions): Promise<CompressResult> {
   const info = COMPRESS_FORMATS[options.format];
   if (!info) throw new Error('Unsupported output format.');
+
+  await assertBlobWithinPixelLimit(file, 'compress');
 
   let bitmap: ImageBitmap;
   try {
@@ -35,7 +32,7 @@ async function compress(file: File, options: CompressOptions): Promise<CompressR
   }
 
   try {
-    assertWithinPixelLimit(bitmap.width, bitmap.height);
+    assertWithinPixelLimit(bitmap.width, bitmap.height, 'compress');
     const width = bitmap.width;
     const height = bitmap.height;
     const canvas = new OffscreenCanvas(width, height);

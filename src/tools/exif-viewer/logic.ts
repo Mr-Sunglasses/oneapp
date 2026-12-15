@@ -2,7 +2,7 @@ export type FileLike = { name: string; type: string; size: number };
 
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const LARGE_IMAGE_BYTES = 12 * 1024 * 1024;
-export const MAX_STRIP_PIXELS = 50_000_000;
+export { MAX_DECODED_PIXELS as MAX_STRIP_PIXELS } from '@/lib/image-dimensions';
 
 export type StripFormat = 'jpeg' | 'webp' | 'png';
 

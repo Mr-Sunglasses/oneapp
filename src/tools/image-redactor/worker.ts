@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '../../lib/image-dimensions';
 import {
   blurDownscale,
   clampQuality,
@@ -25,15 +26,6 @@ type RedactResult = {
   width: number;
   height: number;
 };
-
-const MAX_DECODED_PIXELS = 50_000_000;
-
-function assertWithinPixelLimit(width: number, height: number): void {
-  if (width <= 0 || height <= 0) throw new Error('Image has no pixels.');
-  if (width * height > MAX_DECODED_PIXELS) {
-    throw new Error(`Image is too large to redact (${width} × ${height} pixels; limit is 50 megapixels).`);
-  }
-}
 
 function pixelateRect(context: OffscreenCanvasRenderingContext2D, rect: Rect, blockSize: number): void {
   const grid = mosaicGrid(rect, blockSize);
@@ -64,6 +56,8 @@ async function redact(file: File, options: RedactOptions): Promise<RedactResult>
   const info = REDACT_FORMATS[options.format];
   if (!info) throw new Error('Unsupported output format.');
 
+  await assertBlobWithinPixelLimit(file, 'redact');
+
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -72,7 +66,7 @@ async function redact(file: File, options: RedactOptions): Promise<RedactResult>
   }
 
   try {
-    assertWithinPixelLimit(bitmap.width, bitmap.height);
+    assertWithinPixelLimit(bitmap.width, bitmap.height, 'redact');
     const width = bitmap.width;
     const height = bitmap.height;
     const rects = sanitizeRects(options.rects, width, height);

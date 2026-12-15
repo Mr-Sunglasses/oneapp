@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import { assertBlobWithinPixelLimit, assertWithinPixelLimit } from '../../lib/image-dimensions';
 import {
   clampCrop,
   clampQuality,
@@ -11,7 +12,6 @@ import {
   type Rotation,
 } from './logic';
 
-const MAX_DECODED_PIXELS = 50_000_000;
 const MAX_PREVIEW_DIMENSION = 1600;
 
 type Orientation = {
@@ -47,14 +47,8 @@ type ExportResult = {
   originalHeight: number;
 };
 
-function assertWithinPixelLimit(width: number, height: number): void {
-  if (width <= 0 || height <= 0) throw new Error('Image has no pixels.');
-  if (width * height > MAX_DECODED_PIXELS) {
-    throw new Error(`Image is too large to edit (${width} × ${height} pixels; limit is 50 megapixels).`);
-  }
-}
-
 async function decode(file: File): Promise<ImageBitmap> {
+  await assertBlobWithinPixelLimit(file, 'edit');
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -62,7 +56,7 @@ async function decode(file: File): Promise<ImageBitmap> {
     throw new Error('This image could not be decoded in the browser. Try a PNG, JPEG or WebP version of it.');
   }
   try {
-    assertWithinPixelLimit(bitmap.width, bitmap.height);
+    assertWithinPixelLimit(bitmap.width, bitmap.height, 'edit');
   } catch (error) {
     bitmap.close();
     throw error;
