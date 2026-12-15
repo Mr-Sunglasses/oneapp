@@ -46,6 +46,7 @@ test.describe('shell, search and theme', () => {
 
   test('search opens with the keyboard, recognises pasted links and closes on back', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('main[data-app-ready="true"]')).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
@@ -86,6 +87,7 @@ test.describe('shell, search and theme', () => {
 
   test('theme cycles from the shell control, persists across reloads and updates html/meta', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('main[data-app-ready="true"]')).toBeVisible();
     const themeToggle = () => page.getByRole('button', { name: /^Theme:/ }).first();
     const storedTheme = () =>
       page.evaluate(() => {
