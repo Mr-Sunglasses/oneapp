@@ -57,7 +57,13 @@ export const SUPPORTED_AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'a
 
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 export const LARGE_AUDIO_BYTES = 30 * 1024 * 1024;
-export const MAX_AUDIO_DURATION_SECONDS = 2 * 60 * 60;
+/**
+ * 30 minutes of stereo 48 kHz Float32 PCM is about 690 MB once decoded. A
+ * phone-friendly cap must stay well below what would exhaust a mobile tab;
+ * longer files are rejected before decodeAudioData when the container
+ * reports its duration.
+ */
+export const MAX_AUDIO_DURATION_SECONDS = 30 * 60;
 export const WAVEFORM_BUCKETS = 200;
 
 export type FileLike = { name: string; type: string; size: number };
@@ -66,6 +72,31 @@ function extensionOf(name: string): string {
   const lower = name.toLowerCase();
   const dot = lower.lastIndexOf('.');
   return dot >= 0 ? lower.slice(dot + 1) : '';
+}
+
+export function audioFileSizeError(size: number): string | null {
+  if (!Number.isFinite(size) || size <= 0) return null;
+  if (size > MAX_AUDIO_BYTES) return 'That audio file is larger than 100 MB. Trim or compress it first.';
+  return null;
+}
+
+export function audioDurationLimitMessage(maxSeconds = MAX_AUDIO_DURATION_SECONDS): string {
+  if (maxSeconds > 0 && maxSeconds % 3600 === 0) {
+    const hours = maxSeconds / 3600;
+    return `This audio is longer than ${hours} ${hours === 1 ? 'hour' : 'hours'}. Trim it first or choose a shorter file.`;
+  }
+  const minutes = Math.max(1, Math.round(maxSeconds / 60));
+  return `This audio is longer than ${minutes} minutes. Trim it first or choose a shorter file.`;
+}
+
+/** Returns a user-facing error when a duration is invalid or over the cap. */
+export function validateAudioDuration(
+  duration: number,
+  maxSeconds = MAX_AUDIO_DURATION_SECONDS,
+): string | null {
+  if (!Number.isFinite(duration) || duration <= 0) return 'This audio file is empty or has no playable duration.';
+  if (duration > maxSeconds) return audioDurationLimitMessage(maxSeconds);
+  return null;
 }
 
 export function validateAudioFile(file: FileLike): { ok: true; warning?: string } | { ok: false; error: string } {
@@ -77,9 +108,8 @@ export function validateAudioFile(file: FileLike): { ok: true; warning?: string 
     return { ok: false, error: 'Choose an audio file (MP3, WAV, OGG, M4A, AAC or FLAC).' };
   }
   if (file.size === 0) return { ok: false, error: 'That file is empty.' };
-  if (file.size > MAX_AUDIO_BYTES) {
-    return { ok: false, error: 'That audio file is larger than 100 MB. Trim or compress it first.' };
-  }
+  const sizeError = audioFileSizeError(file.size);
+  if (sizeError) return { ok: false, error: sizeError };
   if (file.size > LARGE_AUDIO_BYTES) {
     return {
       ok: true,
