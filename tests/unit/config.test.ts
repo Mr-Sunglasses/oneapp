@@ -247,7 +247,7 @@ describe('config parsing', () => {
   });
 
   it('defaults version to the release version and allows APP_VERSION override', () => {
-    expect(getServerConfig().version).toBe('1.0.1');
+    expect(getServerConfig().version).toBe('1.1.0');
     process.env.APP_VERSION = '1.2.3-test';
     expect(getServerConfig().version).toBe('1.2.3-test');
   });

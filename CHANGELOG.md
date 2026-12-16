@@ -2,6 +2,31 @@
 
 All notable changes to OneApp are documented here. This project follows semantic versioning for release tags.
 
+## 1.1.0 — 2026-12-17
+
+### Added
+
+- `AUTH_PASSWORD`: plaintext alternative to `AUTH_PASSWORD_HASH` (hashed in memory with scrypt).
+- `CLIENT_IP_HEADER` (e.g. `cf-connecting-ip`) for per-visitor rate limits behind Cloudflare Tunnel.
+- `SEARCH_INDEXING` (default off): `robots.txt` disallow, `X-Robots-Tag`, and `noindex` meta.
+- Public deployment docs for Cloudflare Tunnel, Caddy, nginx and Traefik (#32, refs #18).
+
+### Performance
+
+- Home Lighthouse mobile score 0.81→0.98 and QR tool 0.77→0.99; TBT ~800→~150 ms.
+- Shared JS on home reduced from 179.7 to 158.0 KB gzip; lazy search overlay and registry.
+- Superseded worker jobs are cancelled (#33, fixes #10 #13).
+
+### Security
+
+- Next.js 16.5.2 (fixes GHSA-v3w4-h9c5-whmh proxy auth bypass via duplicate query params,
+  GHSA-88fg-wmqf-r2vf, GHSA-v7pf-f7p7-pj9g and others) plus patch dependency updates (#31).
+
+### CI / Release
+
+- Native arm64 release builds (~11→~4 min) (#31).
+- Docker Hub pulls via `mirror.gcr.io` (#34).
+
 ## 1.0.1 — 2026-12-16
 
 ### Fixed
