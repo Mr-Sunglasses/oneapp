@@ -23,6 +23,9 @@ async function installToolProbe(page: Page) {
 }
 
 test.describe('pending navigation feedback', () => {
+  // The service worker claims the page after idle and handles navigations
+  // itself, bypassing page.route; block it so the route gate is deterministic.
+  test.use({ serviceWorkers: 'block' });
   test.skip(({ browserName }) => browserName !== 'chromium', 'Route-throttling timing checks run in Chromium');
 
   test('slow tool navigation shows link and top-bar pending feedback with one tool root', async ({ page }) => {
