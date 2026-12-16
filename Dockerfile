@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # OneApp production image: three stages, Next.js standalone output, non-root.
 # Stage 1: install exact dependencies. Stage 2: build. Stage 3: tiny runtime.
 
