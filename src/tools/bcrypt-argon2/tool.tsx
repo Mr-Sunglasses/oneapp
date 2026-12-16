@@ -1,8 +1,7 @@
 'use client';
 
-import * as Comlink from 'comlink';
 import { Eye, EyeOff, LoaderCircle, ShieldCheck, ShieldX } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import meta from './meta';
 import {
   ALGORITHM_HELP,
@@ -28,6 +27,7 @@ import {
   type PasswordAlgorithm,
   type PasswordWorkerApi,
 } from './logic';
+import { comlinkWorkerClient, useWorkerJob } from '@/lib/client/use-worker-job';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
 import { CopyButton } from '@/components/tool/CopyButton';
@@ -94,30 +94,14 @@ export default function BcryptArgon2Tool() {
   const [verification, setVerification] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
-  const apiRef = useRef<Comlink.Remote<PasswordWorkerApi> | null>(null);
   const requestRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      apiRef.current?.[Comlink.releaseProxy]?.();
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      apiRef.current = null;
-    };
-  }, []);
-
-  const getApi = useCallback(() => {
-    if (!apiRef.current) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url));
-      workerRef.current = worker;
-      apiRef.current = Comlink.wrap<PasswordWorkerApi>(worker);
-    }
-    return apiRef.current;
-  }, []);
+  const job = useWorkerJob<PasswordWorkerApi>(() =>
+    comlinkWorkerClient(new Worker(new URL('./worker.ts', import.meta.url))),
+  );
 
   const cancelPending = () => {
     requestRef.current += 1;
+    job.cancel();
     setBusy(false);
   };
 
@@ -136,7 +120,7 @@ export default function BcryptArgon2Tool() {
   const verifySummary = useMemo(() => summarizeEncodedHash(verifyHash), [verifyHash]);
   const optionsSummary = summarizeOptions(algorithm, bcryptCost, argon2);
 
-  const runHash = async () => {
+  const runHash = () => {
     if (!passwordValidation.ok) {
       setError(passwordValidation.error);
       return;
@@ -146,20 +130,28 @@ export default function BcryptArgon2Tool() {
     setError(null);
     setHash('');
     setHashSummary('');
-    try {
-      const value = await getApi().hash({ algorithm, password, bcryptCost, argon2 });
-      if (request !== requestRef.current) return;
-      setHash(value);
-      setHashSummary(summarizeOptions(algorithm, bcryptCost, argon2));
-    } catch (reason) {
-      if (request !== requestRef.current) return;
-      setError(reason instanceof Error && reason.message ? reason.message : 'Hashing failed in the background worker. Try reloading the page.');
-    } finally {
-      if (request === requestRef.current) setBusy(false);
-    }
+    void job
+      .run((api) => api.hash({ algorithm, password, bcryptCost, argon2 }))
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          const reason = outcome.error;
+          setError(
+            reason instanceof Error && reason.message
+              ? reason.message
+              : 'Hashing failed in the background worker. Try reloading the page.',
+          );
+          return;
+        }
+        setHash(outcome.value);
+        setHashSummary(summarizeOptions(algorithm, bcryptCost, argon2));
+      })
+      .finally(() => {
+        if (request === requestRef.current) setBusy(false);
+      });
   };
 
-  const runVerify = async () => {
+  const runVerify = () => {
     if (!verifyValidation.ok) {
       setError(verifyValidation.error);
       setVerification(null);
@@ -169,16 +161,19 @@ export default function BcryptArgon2Tool() {
     setBusy(true);
     setError(null);
     setVerification(null);
-    try {
-      const valid = await getApi().verify({ password, hash: verifyHash.trim() });
-      if (request !== requestRef.current) return;
-      setVerification(valid);
-    } catch {
-      if (request !== requestRef.current) return;
-      setError('Could not verify that hash. Check the encoded value and try again.');
-    } finally {
-      if (request === requestRef.current) setBusy(false);
-    }
+    void job
+      .run((api) => api.verify({ password, hash: verifyHash.trim() }))
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          setError('Could not verify that hash. Check the encoded value and try again.');
+          return;
+        }
+        setVerification(outcome.value);
+      })
+      .finally(() => {
+        if (request === requestRef.current) setBusy(false);
+      });
   };
 
   const switchMode = (next: Mode) => {
@@ -330,7 +325,7 @@ export default function BcryptArgon2Tool() {
                   : 'A fresh random 16-byte salt is generated for every hash. Store the full encoded string — it contains the salt and parameters.'}
               </div>
 
-              <Button className="w-full" size="wide" onClick={() => void runHash()} disabled={busy || !passwordValidation.ok}>
+              <Button className="w-full" size="wide" onClick={runHash} disabled={busy || !passwordValidation.ok}>
                 {busy ? (
                   <>
                     <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -351,7 +346,7 @@ export default function BcryptArgon2Tool() {
             <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
               Verification uses the parameters embedded in the encoded hash. bcrypt hashes up to cost 15 and Argon2 v=19 hashes within the memory, iteration and lane limits are supported.
             </p>
-            <Button className="w-full" size="wide" onClick={() => void runVerify()} disabled={busy || !verifyValidation.ok}>
+            <Button className="w-full" size="wide" onClick={runVerify} disabled={busy || !verifyValidation.ok}>
               {busy ? (
                 <>
                   <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />

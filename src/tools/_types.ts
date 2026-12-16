@@ -45,3 +45,9 @@ export type ToolMeta = {
 };
 
 export type ToolComponent = ComponentType;
+
+/** Minimal serializable catalogue entry sent to Client Components. */
+export type ToolSummary = {
+  slug: string;
+  category: CategoryId;
+};

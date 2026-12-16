@@ -1,6 +1,5 @@
 'use client';
 
-import * as Comlink from 'comlink';
 import { Camera, ImagePlus, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import meta from './meta';
@@ -13,6 +12,7 @@ import {
   type ImageFormat,
 } from './logic';
 import { useDebouncedValue } from '@/lib/client/hooks';
+import { comlinkWorkerClient, useWorkerJob } from '@/lib/client/use-worker-job';
 import { readSharedInput } from '@/lib/client/share-in';
 import { SHARE_QUERY_KEY, isValidShareId, shareFileKind } from '@/lib/share-in';
 import { formatBytes } from '@/lib/utils';
@@ -45,27 +45,10 @@ export default function ImageConverterTool() {
   const [nonce, setNonce] = useState(0);
   const [shareNote, setShareNote] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const sharedLoadedRef = useRef(false);
-  const workerRef = useRef<Worker | null>(null);
-  const apiRef = useRef<Comlink.Remote<ImageWorkerApi> | null>(null);
   const requestRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      apiRef.current?.[Comlink.releaseProxy]?.();
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      apiRef.current = null;
-    };
-  }, []);
-
-  const getApi = useCallback(() => {
-    if (!apiRef.current) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url));
-      workerRef.current = worker;
-      apiRef.current = Comlink.wrap<ImageWorkerApi>(worker);
-    }
-    return apiRef.current;
-  }, []);
+  const job = useWorkerJob<ImageWorkerApi>(() =>
+    comlinkWorkerClient(new Worker(new URL('./worker.ts', import.meta.url))),
+  );
 
   const chooseFiles = useCallback((files: File[]) => {
     const next = files[0];
@@ -149,18 +132,38 @@ export default function ImageConverterTool() {
   const debouncedFormat = useDebouncedValue(format, 60);
 
   useEffect(() => {
-    if (!file) return;
+    if (!file) {
+      requestRef.current += 1;
+      job.cancel();
+      setBusy(false);
+      return;
+    }
     const request = ++requestRef.current;
     setBusy(true);
     setError(null);
-    getApi()
-      .convert(file, {
-        format: debouncedFormat,
-        quality: debouncedQuality,
-        wasmBase: `${config.basePath}/wasm`,
-      })
-      .then((converted) => {
-        if (request !== requestRef.current) return;
+    job
+      .run((api) =>
+        api.convert(file, {
+          format: debouncedFormat,
+          quality: debouncedQuality,
+          wasmBase: `${config.basePath}/wasm`,
+        }),
+      )
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          setResult(null);
+          const reason = outcome.error instanceof Error ? outcome.error.message : '';
+          setError(
+            reason.includes('Could not load')
+              ? 'The AVIF encoder could not be loaded. Try another format or reload the page.'
+              : reason.includes('Image is too large')
+                ? reason
+                : 'This image could not be decoded in the browser. Try a PNG, JPEG or WebP version of it.',
+          );
+          return;
+        }
+        const converted = outcome.value;
         const blob = new Blob([converted.buffer], { type: converted.mime });
         setResult({
           ...converted,
@@ -169,22 +172,10 @@ export default function ImageConverterTool() {
           format: debouncedFormat,
         });
       })
-      .catch((caught) => {
-        if (request !== requestRef.current) return;
-        setResult(null);
-        const reason = caught instanceof Error ? caught.message : '';
-        setError(
-          reason.includes('Could not load')
-            ? 'The AVIF encoder could not be loaded. Try another format or reload the page.'
-            : reason.includes('Image is too large')
-              ? reason
-              : 'This image could not be decoded in the browser. Try a PNG, JPEG or WebP version of it.',
-        );
-      })
       .finally(() => {
         if (request === requestRef.current) setBusy(false);
       });
-  }, [file, debouncedFormat, debouncedQuality, nonce, config.basePath, getApi]);
+  }, [file, debouncedFormat, debouncedQuality, nonce, config.basePath, job]);
 
   const formatInfo = IMAGE_FORMATS[format];
   const outputFile = useMemo(
@@ -236,8 +227,11 @@ export default function ImageConverterTool() {
               <Button
                 variant="ghost"
                 onClick={() => {
+                  requestRef.current += 1;
+                  job.cancel();
                   setFile(null);
                   setResult(null);
+                  setBusy(false);
                   setError(null);
                   setWarning(null);
                   setShareNote(null);

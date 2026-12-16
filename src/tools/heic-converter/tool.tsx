@@ -1,6 +1,7 @@
 'use client';
 
 import { ImageDown, LoaderCircle, TriangleAlert } from 'lucide-react';
+import type { LibheifDecoder as LibheifDecoderInstance } from '@keeratita/heic-converter';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import meta from './meta';
 import {
@@ -98,6 +99,18 @@ export default function HeicConverterTool() {
   useEffect(() => {
     const request = ++requestRef.current;
     let cancelled = false;
+    const controller = new AbortController();
+    let decoder: LibheifDecoderInstance | null = null;
+    let decoderFreed = false;
+    const releaseDecoder = () => {
+      if (!decoder || decoderFreed) return;
+      decoderFreed = true;
+      try {
+        decoder.free();
+      } catch {
+        // The decoder is already gone; nothing else to release.
+      }
+    };
     if (!file) {
       setBusy(false);
       setProgress(0);
@@ -108,29 +121,30 @@ export default function HeicConverterTool() {
     setError(null);
     setResult(null);
 
+    const stopped = () => cancelled || controller.signal.aborted || request !== requestRef.current;
+
     (async () => {
-      let cleanup: (() => void) | null = null;
       try {
         // HEIF/AVIF headers expose ispe dimensions; reject bombs before libheif allocates pixels.
         await assertBlobWithinPixelLimit(file, 'convert');
-        if (cancelled || request !== requestRef.current) return;
+        if (stopped()) return;
         const { convertHeic, LibheifDecoder } = await import('@keeratita/heic-converter');
-        if (cancelled || request !== requestRef.current) return;
-        const decoder = new LibheifDecoder({
+        if (stopped()) return;
+        decoder = new LibheifDecoder({
           locateFile: () => `${config.basePath}/heic/heic-decoder.wasm`,
         });
-        cleanup = () => decoder.free();
         const options = buildHeicOptions(debounced);
         const blob = await convertHeic(file, {
           ...options,
           decoder,
+          signal: controller.signal,
           onProgress: (percent) => {
-            if (!cancelled && request === requestRef.current) {
+            if (!stopped()) {
               setProgress(Math.min(100, Math.max(0, Math.round(percent))));
             }
           },
         });
-        if (cancelled || request !== requestRef.current) return;
+        if (stopped()) return;
         let width = 0;
         let height = 0;
         try {
@@ -143,6 +157,7 @@ export default function HeicConverterTool() {
         } catch {
           // Dimensions are a nice-to-have; the preview and download still work.
         }
+        if (stopped()) return;
         const info = HEIC_FORMATS[debounced.format];
         setResult({
           blob,
@@ -153,7 +168,7 @@ export default function HeicConverterTool() {
           height,
         });
       } catch (caught) {
-        if (cancelled || request !== requestRef.current) return;
+        if (stopped()) return;
         setResult(null);
         setError(
           caught instanceof Error && caught.message.includes('too large')
@@ -161,17 +176,15 @@ export default function HeicConverterTool() {
             : heicErrorMessage(heicErrorCode(caught)),
         );
       } finally {
-        try {
-          cleanup?.();
-        } catch {
-          // The decoder is already gone; nothing else to release.
-        }
-        if (!cancelled && request === requestRef.current) setBusy(false);
+        releaseDecoder();
+        if (!stopped()) setBusy(false);
       }
     })();
 
     return () => {
       cancelled = true;
+      controller.abort();
+      releaseDecoder();
     };
   }, [file, debounced, nonce, config.basePath]);
 

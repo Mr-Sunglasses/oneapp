@@ -161,6 +161,12 @@ label {
   overflow: auto;
 }
 
+/* Skip layout/paint of offscreen tool groups on the long home list */
+.home-tools-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26rem;
+}
+
 /* Keep long code and hashes from widening the page on phones */
 pre,
 code {

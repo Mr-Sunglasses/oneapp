@@ -1,7 +1,10 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import { useMemo } from 'react';
 import { CATEGORIES } from '@/lib/categories';
+import { tools as allTools } from '@/tools/registry';
+import { isToolVisible } from '@/lib/tool-visibility';
 import type { CategoryId } from '@/tools/_types';
 import { useShell } from '@/components/shell/ShellContext';
 import { ToolCard } from '@/components/tool/ToolCard';
@@ -13,9 +16,9 @@ import { PendingLink } from '@/components/shell/PendingLink';
  * Server Component; the icon and labels are looked up here on the client.
  */
 export function CategoryView({ categoryId }: { categoryId: CategoryId }) {
-  const { availableTools } = useShell();
+  const { config } = useShell();
   const category = CATEGORIES[categoryId];
-  const tools = availableTools.filter((tool) => tool.category === categoryId);
+  const tools = useMemo(() => allTools.filter((tool) => isToolVisible(tool, config) && tool.category === categoryId), [config, categoryId]);
   const Icon = category.icon;
 
   return (

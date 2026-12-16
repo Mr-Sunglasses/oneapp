@@ -26,8 +26,14 @@ test.describe('pending navigation feedback', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Route-throttling timing checks run in Chromium');
 
   test('slow tool navigation shows link and top-bar pending feedback with one tool root', async ({ page }) => {
+    // Hold the route response until the pending UI has been asserted (no fixed
+    // timeout race, so a loaded CI runner cannot outrun the assertion).
+    let releaseRoute!: () => void;
+    const routeGate = new Promise<void>((resolve) => {
+      releaseRoute = resolve;
+    });
     await page.route('**/t/case-converter*', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await routeGate;
       await route.continue();
     });
     await installToolProbe(page);
@@ -46,6 +52,7 @@ test.describe('pending navigation feedback', () => {
     await expect(link).toHaveAttribute('aria-busy', 'true');
     await expect(link).toHaveAttribute('data-link-pending', 'true');
 
+    releaseRoute();
     await expect(page).toHaveURL(/\/t\/case-converter$/);
     const tool = activeTool(page);
     await tool.waitFor({ timeout: 20_000 });
@@ -59,8 +66,12 @@ test.describe('pending navigation feedback', () => {
   });
 
   test('search result navigation reports pending feedback and returns back to home', async ({ page }) => {
+    let releaseRoute!: () => void;
+    const routeGate = new Promise<void>((resolve) => {
+      releaseRoute = resolve;
+    });
     await page.route('**/t/case-converter*', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1800));
+      await routeGate;
       await route.continue();
     });
     await page.goto('/');
@@ -76,6 +87,7 @@ test.describe('pending navigation feedback', () => {
     const progress = page.locator('[data-navigation-progress="true"]');
     await progress.waitFor({ timeout: 1000 });
     await expect(progress).toHaveCSS('opacity', '1', { timeout: 3000 });
+    releaseRoute();
     await expect(page).toHaveURL(/\/t\/case-converter$/);
     await activeTool(page).waitFor({ timeout: 20_000 });
     await expect(dialog).toHaveCount(0);

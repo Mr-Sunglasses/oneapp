@@ -13,9 +13,6 @@ import { cn } from '@/lib/utils';
 import { useShell } from '@/components/shell/ShellContext';
 import { Logo } from '@/components/shell/Logo';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
-import { PendingLink } from '@/components/shell/PendingLink';
-
-const SIDEBAR_KEY = 'oneapp:v1:sidebar-collapsed';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -24,7 +21,8 @@ const PRIMARY_NAV: NavItem[] = [{ href: '/', label: 'Home', icon: Home }];
 /** Desktop navigation: collapsible sidebar with categories and Cmd/Ctrl+K search. */
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const pathname = usePathname();
-  const { openSearch, availableTools } = useShell();
+  const { openSearch, availableTools, config } = useShell();
+  const basePath = config.basePath;
   const toggle = onToggle;
 
   const categoryIds = [...new Set(availableTools.map((tool) => tool.category))];
@@ -43,7 +41,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       )}
     >
       <div className={cn('flex h-16 items-center border-b border-border px-4', collapsed ? 'justify-center' : 'justify-between')}>
-        <Logo compact={collapsed} />
+        <Logo compact={collapsed} basePath={basePath} />
         {collapsed ? null : (
           <div className="flex items-center gap-1">
             <ThemeToggle />
@@ -101,9 +99,10 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             const Icon = item.icon;
             const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
-              <PendingLink
+              <a
                 key={item.href}
-                href={item.href}
+                href={item.href === '/' ? `${basePath}/` : `${basePath}${item.href}`}
+                data-global-link=""
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
@@ -114,7 +113,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               >
                 <Icon className={cn('size-[18px] shrink-0', !active && 'text-muted-foreground')} aria-hidden="true" />
                 {collapsed ? null : <span>{item.label}</span>}
-              </PendingLink>
+              </a>
             );
           })}
         </nav>
@@ -129,9 +128,10 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             const Icon = category.icon;
             const active = pathname === `/c/${category.id}`;
             return (
-              <PendingLink
+              <a
                 key={category.id}
-                href={`/c/${category.id}`}
+                href={`${basePath}/c/${category.id}`}
+                data-global-link=""
                 aria-label={category.name}
                 title={collapsed ? category.name : undefined}
                 aria-current={active ? 'page' : undefined}
@@ -143,7 +143,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               >
                 <Icon className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
                 {collapsed ? null : <span className="truncate">{category.name}</span>}
-              </PendingLink>
+              </a>
             );
           })}
         </nav>
@@ -156,4 +156,3 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   );
 }
 
-export { SIDEBAR_KEY };
