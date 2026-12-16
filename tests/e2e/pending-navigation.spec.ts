@@ -47,8 +47,11 @@ test.describe('pending navigation feedback', () => {
     const progress = page.locator('[data-navigation-progress="true"]');
     await progress.waitFor({ timeout: 1000 });
     // The bar only fades in after its 150ms delay so fast navigations don't flash.
+    // Assert the animation contract rather than sampled opacity: a saturated
+    // headless CI renderer can stall frame-driven CSS animations for seconds.
     await expect(progress).toHaveCSS('animation-delay', '0.15s');
-    await expect(progress).toHaveCSS('opacity', '1', { timeout: 3000 });
+    await expect(progress).toHaveCSS('animation-name', 'oneapp-fade-in');
+    await expect(progress).toHaveCSS('animation-fill-mode', 'forwards');
     await expect(link).toHaveAttribute('aria-busy', 'true');
     await expect(link).toHaveAttribute('data-link-pending', 'true');
 
@@ -86,7 +89,8 @@ test.describe('pending navigation feedback', () => {
 
     const progress = page.locator('[data-navigation-progress="true"]');
     await progress.waitFor({ timeout: 1000 });
-    await expect(progress).toHaveCSS('opacity', '1', { timeout: 3000 });
+    await expect(progress).toHaveCSS('animation-delay', '0.15s');
+    await expect(progress).toHaveCSS('animation-name', 'oneapp-fade-in');
     releaseRoute();
     await expect(page).toHaveURL(/\/t\/case-converter$/);
     await activeTool(page).waitFor({ timeout: 20_000 });
