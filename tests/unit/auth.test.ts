@@ -7,6 +7,7 @@ import {
   readCookie,
   SESSION_COOKIE,
   sessionCookieOptions,
+  verifyConfiguredPassword,
   verifyPassword,
   verifySessionToken,
 } from '@/lib/server/auth';
@@ -37,6 +38,24 @@ describe('password verification', () => {
     expect(await verifyPassword('anything', 'scrypt$x$8$1$aa$bb')).toBe(false);
     expect(await verifyPassword('anything', 'scrypt$16384$8$1$c2FsdA==$')).toBe(false);
     expect(await verifyPassword('anything', '')).toBe(false);
+  });
+});
+
+describe('configured password verification', () => {
+  it('prefers the hash and falls back to plaintext with a minimum length', async () => {
+    const hash = makeHash('hash-password');
+    expect(await verifyConfiguredPassword('hash-password', { authPasswordHash: hash, authPassword: '' })).toBe(true);
+    expect(await verifyConfiguredPassword('hash-password', { authPasswordHash: hash, authPassword: 'plain-password' })).toBe(true);
+    expect(await verifyConfiguredPassword('plain-password', { authPasswordHash: hash, authPassword: 'plain-password' })).toBe(false);
+
+    expect(await verifyConfiguredPassword('plain-password', { authPasswordHash: '', authPassword: 'plain-password' })).toBe(true);
+    expect(await verifyConfiguredPassword('wrong-password', { authPasswordHash: '', authPassword: 'plain-password' })).toBe(false);
+    expect(await verifyConfiguredPassword('short', { authPasswordHash: '', authPassword: 'short' })).toBe(false);
+    expect(await verifyConfiguredPassword('anything', { authPasswordHash: '', authPassword: '' })).toBe(false);
+
+    // Picks up changes to the configured plaintext password.
+    expect(await verifyConfiguredPassword('changed-password', { authPasswordHash: '', authPassword: 'changed-password' })).toBe(true);
+    expect(await verifyConfiguredPassword('plain-password', { authPasswordHash: '', authPassword: 'changed-password' })).toBe(false);
   });
 });
 

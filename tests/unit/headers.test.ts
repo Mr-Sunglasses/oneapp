@@ -27,6 +27,32 @@ describe('client IP extraction', () => {
     expect(getClientIp(headers, Number.NaN)).toBe('unknown');
   });
 
+  it('prefers a configured CLIENT_IP_HEADER and validates it', () => {
+    const headers = new Headers({
+      'cf-connecting-ip': '203.0.113.20',
+      'x-forwarded-for': '198.51.100.1, 10.0.0.1',
+      'x-real-ip': '192.0.2.9',
+    });
+    expect(getClientIp(headers, 1, 'cf-connecting-ip')).toBe('203.0.113.20');
+    // Works even when TRUST_PROXY_HOPS=0 because the proxy header is explicit.
+    expect(getClientIp(headers, 0, 'CF-Connecting-IP')).toBe('203.0.113.20');
+    expect(getClientIp(new Headers({ 'true-client-ip': '::ffff:198.51.100.4' }), 1, 'true-client-ip')).toBe(
+      '198.51.100.4',
+    );
+    expect(getClientIp(new Headers({ 'true-client-ip': '2001:db8::5' }), 1, 'true-client-ip')).toBe('2001:db8::5');
+
+    // Missing, malformed or comma-separated values fall back to XFF/real-ip.
+    expect(getClientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }), 1, 'cf-connecting-ip')).toBe(
+      '10.0.0.1',
+    );
+    expect(
+      getClientIp(new Headers({ 'cf-connecting-ip': 'not-an-ip', 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }), 1, 'cf-connecting-ip'),
+    ).toBe('10.0.0.1');
+    expect(
+      getClientIp(new Headers({ 'cf-connecting-ip': '1.2.3.4, 5.6.7.8', 'x-real-ip': '192.0.2.7' }), 1, 'cf-connecting-ip'),
+    ).toBe('192.0.2.7');
+  });
+
   it('falls back to x-real-ip and normalises addresses', () => {
     expect(getClientIp(new Headers({ 'x-real-ip': '::ffff:192.0.2.5' }), 1)).toBe('192.0.2.5');
     expect(getClientIp(new Headers({ 'x-forwarded-for': '[2001:db8::1]:443' }), 1)).toBe('2001:db8::1');

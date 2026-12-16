@@ -48,7 +48,7 @@ export async function guardServerTool(request: Request, slug: string): Promise<G
     if (!signedIn) return { ok: false, response: jsonError(401, 'Authentication required') };
   }
 
-  const ip = getClientIp(request.headers, config.trustProxyHops);
+  const ip = getClientIp(request.headers, config.trustProxyHops, config.clientIpHeader);
   const limiter = getRateLimiter(config.rateLimitPerMin, config.globalRateLimitPerMin, config.globalConcurrency);
   const limited = limiter.consume(ip);
   if (!limited.ok) {

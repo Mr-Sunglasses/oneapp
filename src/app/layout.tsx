@@ -26,6 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
       'Everyday utilities for text, data, images, PDFs and the web. Most run entirely in your browser.',
     applicationName: config.appName,
     manifest: `${base}/manifest.webmanifest`,
+    robots: config.searchIndexing ? undefined : 'noindex,nofollow',
     appleWebApp: {
       capable: true,
       statusBarStyle: 'default',

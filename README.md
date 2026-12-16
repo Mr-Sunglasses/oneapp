@@ -250,10 +250,10 @@ All configuration is read from environment variables at runtime (see `.env.examp
 | Group | Variables |
 |---|---|
 | Tools | `SERVER_TOOLS` (`on`/`off`), `ENABLED_TOOLS`, `DISABLED_TOOLS`, `DISABLED_CATEGORIES`, `ALLOW_ABUSE_TOOLS` |
-| Access | `AUTH_MODE` (`none`/`password`/`proxy`), `AUTH_PASSWORD_HASH`, `SESSION_SECRET`, `SESSION_TTL_HOURS`, `SESSION_VERSION`, `AUTH_SCOPE` (`all`/`server-tools`), `AUTH_PROXY_HEADER` |
-| Network | `TRUST_PROXY_HOPS`, `ALLOW_PRIVATE_TARGETS`, `RATE_LIMIT_PER_MIN`, `GLOBAL_RATE_LIMIT_PER_MIN`, `GLOBAL_CONCURRENCY`, `DNS_RESOLVERS` |
+| Access | `AUTH_MODE` (`none`/`password`/`proxy`), `AUTH_PASSWORD_HASH` or `AUTH_PASSWORD`, `SESSION_SECRET`, `SESSION_TTL_HOURS`, `SESSION_VERSION`, `AUTH_SCOPE` (`all`/`server-tools`), `AUTH_PROXY_HEADER` |
+| Network | `TRUST_PROXY_HOPS`, `CLIENT_IP_HEADER`, `ALLOW_PRIVATE_TARGETS`, `RATE_LIMIT_PER_MIN`, `GLOBAL_RATE_LIMIT_PER_MIN`, `GLOBAL_CONCURRENCY`, `DNS_RESOLVERS` |
 | Storage | `DATA_DIR`, `PASTE_MAX_BYTES`, `FILEDROP_MAX_BYTES`, `FILEDROP_MAX_TOTAL_BYTES` |
-| Other | `APP_NAME`, `APP_VERSION`, `LOG_LEVEL`, `CONFIG_FILE`, `BASE_PATH` |
+| Other | `APP_NAME`, `APP_VERSION`, `LOG_LEVEL`, `CONFIG_FILE`, `BASE_PATH`, `SEARCH_INDEXING` |
 
 `ALLOW_ABUSE_TOOLS=on` is required to expose URL shortener and file drop (default off). `DATA_DIR` (default `/data`) holds
 `oneapp.sqlite` and `drops/`; the hourly expiry sweep and per-read cleanup remove expired pastes, short links and files.
@@ -262,7 +262,11 @@ All configuration is read from environment variables at runtime (see `.env.examp
 
 - **`none` (default):** public. Put it behind a VPN or reverse-proxy auth if it should not be public. `AUTH_SCOPE=server-tools` is the
   safe default for a public browser-tools-only instance; set `SERVER_TOOLS=off` to remove the server API entirely.
-- **`password`:** one shared password. Run `pnpm hash-password`, set `AUTH_PASSWORD_HASH` and `SESSION_SECRET` (≥ 16 chars). Sessions
+- **`password`:** one shared password. Run `pnpm hash-password`, set `AUTH_PASSWORD_HASH` and `SESSION_SECRET` (≥ 16 chars), or set
+  the plaintext `AUTH_PASSWORD` (at least 8 characters) instead — convenient when a platform such as Umbrel supplies a per-install
+  `$APP_PASSWORD` secret. OneApp derives a scrypt hash in memory from `AUTH_PASSWORD` once and compares with the normal
+  `verifyPassword` / `timingSafeEqual` path; the password itself is never logged. If both are set, `AUTH_PASSWORD_HASH` wins and a
+  one-time warning is logged. Sessions
   are signed HttpOnly cookies valid for `SESSION_TTL_HOURS` (default 720 = 30 days, clamped 1–8760), used for both the token `exp`
   and cookie `maxAge`. Logout clears the browser cookie only; to revoke every outstanding session server-side, either bump
   `SESSION_VERSION` (default `"1"`) or rotate `SESSION_SECRET` — both sign everyone out, but bumping the version keeps the same
@@ -319,6 +323,122 @@ snippet above are the starting point for Caddy/nginx/Traefik/Tailscale setup.
   `FILEDROP_MAX_TOTAL_BYTES` (default 1 GiB, clamp 1 MiB–1 TiB) across unexpired drops (HTTP 507 when full), and per-IP/concurrency
   limits on `/f/<id>` downloads.
 - **Pull the image** with `docker pull ghcr.io/mr-sunglasses/oneapp:latest` (pinned version tags also available).
+
+## Exposing OneApp publicly (Cloudflare Tunnel / reverse proxy)
+
+OneApp is often exposed through a Cloudflare Tunnel on a home server (for example Umbrel) with the platform's own login disabled.
+Recommended settings for that setup:
+
+```dotenv
+SERVER_TOOLS=on
+AUTH_MODE=password                 # or proxy if an auth proxy injects Remote-User
+AUTH_SCOPE=server-tools            # browser tools stay public; server lookups require sign-in
+# Choose one:
+# AUTH_PASSWORD_HASH='scrypt$...' # from `pnpm hash-password` (preferred; wins if both are set)
+AUTH_PASSWORD=${APP_PASSWORD}      # plaintext alternative, minimum 8 characters, never logged
+SESSION_SECRET=<at least 16 random characters>   # e.g. openssl rand -base64 32
+SEARCH_INDEXING=off                # default: robots.txt Disallow: /, X-Robots-Tag and meta robots noindex,nofollow
+```
+
+Details and caveats:
+
+- **`AUTH_PASSWORD`** accepts a plaintext password (minimum 8 characters) as an alternative to `AUTH_PASSWORD_HASH`. It is derived
+  once into an in-memory scrypt hash and verified with the same timing-safe path. A shorter value logs a one-time error and sign-in
+  returns HTTP 503; the password is never written to logs.
+- **`CLIENT_IP_HEADER`** (optional, e.g. `cf-connecting-ip`, `x-real-ip`, `true-client-ip`) names a single-IP header to use for client
+  IP extraction and per-IP rate limits. **Only set this when every request passes through a proxy that overwrites that header** —
+  Cloudflare sets `CF-Connecting-IP` at the edge, but on a directly reachable or non-proxy deployment clients can spoof the header and
+  bypass rate limits. Invalid or missing values fall back to the X-Forwarded-For/`TRUST_PROXY_HOPS` logic. When set, the
+  `TRUST_PROXY_HOPS=0` warning is suppressed and `TRUST_PROXY_HOPS` is not used for the client IP.
+- **`TRUST_PROXY_HOPS`** must match the exact number of reverse proxies appending `X-Forwarded-For` when `CLIENT_IP_HEADER` is not
+  set (Caddy/nginx/Traefik in front of the container → `1`). Keep the container port bound to `127.0.0.1` so clients cannot bypass
+  the proxy and spoof `X-Forwarded-For`.
+- **`SEARCH_INDEXING`** defaults to `off`: `robots.txt` returns `Disallow: /`, every proxied response carries
+  `X-Robots-Tag: noindex, nofollow`, and pages render `<meta name="robots" content="noindex,nofollow">`. Set `SEARCH_INDEXING=on` to
+  opt in to search-engine indexing.
+- In `AUTH_MODE=proxy`, whatever terminates the connection must strip any client-supplied `Remote-User` header and only the auth
+  proxy may set it (the nginx snippet below strips it by default).
+
+### Cloudflare Tunnel (`cloudflared`)
+
+`~/.cloudflared/config.yml` (run with `cloudflared tunnel --config ~/.cloudflared/config.yml run`, with OneApp listening on
+`127.0.0.1:3000`):
+
+```yaml
+tunnel: <tunnel-id>
+credentials-file: /root/.cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: oneapp.example.com
+    service: http://127.0.0.1:3000
+  - service: http_status:404
+```
+
+Set `CLIENT_IP_HEADER=cf-connecting-ip` so per-IP limits use the real client address instead of cloudflared's loopback address.
+Cloudflare overwrites `CF-Connecting-IP` at its edge. If you do not use `CLIENT_IP_HEADER`, run cloudflared as the only path into the
+app and set `TRUST_PROXY_HOPS=1` (cloudflared appends `X-Forwarded-For`).
+
+### Caddy
+
+```caddyfile
+oneapp.example.com {
+    encode zstd gzip
+    header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+        # If Caddy also terminates auth, strip any client-supplied header first:
+        header_up -Remote-User
+    }
+}
+```
+
+Caddy sets `X-Forwarded-For` and overwrites client-supplied values; use `TRUST_PROXY_HOPS=1` (or set `CLIENT_IP_HEADER=cf-connecting-ip`
+only if Caddy sits behind Cloudflare and preserves that header).
+
+### nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name oneapp.example.com;
+
+    # ssl_certificate / ssl_certificate_key ...
+    client_max_body_size 30m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;   # overwrites client value; CLIENT_IP_HEADER=x-real-ip may be used
+        # Strip client-supplied auth identity. In AUTH_MODE=proxy, have the
+        # auth subrequest (auth_request / oauth2-proxy) set Remote-User instead.
+        proxy_set_header Remote-User "";
+    }
+}
+```
+
+Use `TRUST_PROXY_HOPS=1` (or `CLIENT_IP_HEADER=x-real-ip`, which nginx overwrites with `$remote_addr`).
+
+### Traefik (Docker labels)
+
+```yaml
+services:
+  oneapp:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.oneapp.rule=Host(`oneapp.example.com`)
+      - traefik.http.routers.oneapp.entrypoints=websecure
+      - traefik.http.routers.oneapp.tls.certresolver=letsencrypt
+      - traefik.http.services.oneapp.loadbalancer.server.port=3000
+```
+
+Traefik overwrites `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` by default; use `TRUST_PROXY_HOPS=1`. If Traefik
+runs behind a Cloudflare Tunnel, set `CLIENT_IP_HEADER=cf-connecting-ip` (Traefik forwards the Cloudflare header) or ensure forwarded
+headers are trusted appropriately.
 
 ## Architecture at a glance
 

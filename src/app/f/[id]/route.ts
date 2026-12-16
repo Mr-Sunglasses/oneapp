@@ -100,7 +100,7 @@ export async function GET(
   const toolMeta = getToolMeta('file-drop');
   if (!toolMeta || !isToolEnabled(toolMeta, config)) return notFoundResponse();
 
-  const ip = getClientIp(request.headers, config.trustProxyHops);
+  const ip = getClientIp(request.headers, config.trustProxyHops, config.clientIpHeader);
   const limiter = getDownloadRateLimiter();
   const limited = limiter.consume(ip);
   if (!limited.ok) {

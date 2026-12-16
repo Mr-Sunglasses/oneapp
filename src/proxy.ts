@@ -5,6 +5,9 @@ import { getToolMeta } from '@/tools/registry';
 import { CATEGORY_IDS } from '@/tools/_types';
 import { buildContentSecurityPolicy, CSP_HEADER, CSP_NONCE_HEADER, generateNonce } from '@/lib/server/csp';
 
+const ROBOTS_HEADER = 'X-Robots-Tag';
+const ROBOTS_NOINDEX = 'noindex, nofollow';
+
 function normalizePath(config: ServerConfig, pathname: string): string {
   if (config.basePath) {
     if (pathname === config.basePath) return '/';
@@ -32,6 +35,7 @@ function unavailable(
   const response = NextResponse.rewrite(url, { status: 404, request: { headers: requestHeaders } });
   response.headers.set(CSP_HEADER, policy);
   response.headers.set(CSP_NONCE_HEADER, nonce);
+  if (!config.searchIndexing) response.headers.set(ROBOTS_HEADER, ROBOTS_NOINDEX);
   return response;
 }
 
@@ -41,6 +45,7 @@ function json(
   nonce: string,
   policy: string,
   headers: Record<string, string> = {},
+  noindex = false,
 ): NextResponse {
   return new NextResponse(JSON.stringify({ error }), {
     status,
@@ -49,6 +54,7 @@ function json(
       'Cache-Control': 'no-store',
       [CSP_HEADER]: policy,
       [CSP_NONCE_HEADER]: nonce,
+      ...(noindex ? { [ROBOTS_HEADER]: ROBOTS_NOINDEX } : {}),
       ...headers,
     },
   });
@@ -76,6 +82,7 @@ export async function proxy(request: NextRequest) {
   const withCsp = (response: NextResponse) => {
     response.headers.set(CSP_HEADER, policy);
     response.headers.set(CSP_NONCE_HEADER, nonce);
+    if (!config.searchIndexing) response.headers.set(ROBOTS_HEADER, ROBOTS_NOINDEX);
     return response;
   };
 
@@ -136,10 +143,10 @@ export async function proxy(request: NextRequest) {
   if (apiMatch) {
     const slug = decodeParam(apiMatch[1]!);
     const action = decodeParam(apiMatch[2]!);
-    if (slug === null || action === null) return json(404, 'Tool not found', nonce, policy);
+    if (slug === null || action === null) return json(404, 'Tool not found', nonce, policy, {}, !config.searchIndexing);
     const meta = getToolMeta(slug);
     if (!meta || meta.runtime === 'client' || !isToolEnabled(meta, config)) {
-      return json(404, 'Tool not found', nonce, policy);
+      return json(404, 'Tool not found', nonce, policy, {}, !config.searchIndexing);
     }
   }
 
@@ -150,7 +157,7 @@ export async function proxy(request: NextRequest) {
 
   // AUTH_SCOPE=all protects every page and API except login and utilities.
   if (authRequired(config, 'page') && !isAuthEndpoint && !isLogin && !isUtilityPage && !signedIn) {
-    if (path.startsWith('/api/')) return json(401, 'Authentication required', nonce, policy);
+    if (path.startsWith('/api/')) return json(401, 'Authentication required', nonce, policy, {}, !config.searchIndexing);
     const loginUrl = new URL(`${config.basePath}/login`, request.url);
     const next = `${path}${request.nextUrl.search}`;
     if (next && next !== '/') loginUrl.searchParams.set('next', next);

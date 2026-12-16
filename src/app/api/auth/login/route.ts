@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getServerConfig } from '@/lib/server/config';
-import { createSessionToken, SESSION_COOKIE, sessionCookieOptions, verifyPassword } from '@/lib/server/auth';
+import { getServerConfig, MIN_PASSWORD_LENGTH } from '@/lib/server/config';
+import {
+  createSessionToken,
+  SESSION_COOKIE,
+  sessionCookieOptions,
+  verifyConfiguredPassword,
+} from '@/lib/server/auth';
 import { getClientIp, isSameOriginRequest, isSecureRequest } from '@/lib/server/headers';
 import { getLoginRateLimiter } from '@/lib/server/rate-limit';
 import { BodyTooLargeError, readBodyWithLimit } from '@/lib/server/guard';
@@ -16,14 +21,23 @@ export async function POST(request: Request) {
   if (config.authMode !== 'password') {
     return NextResponse.json({ error: 'Password sign-in is not enabled' }, { status: 404 });
   }
-  if (!config.authPasswordHash || !config.sessionSecret) {
+  if (!config.authPasswordHash && !config.authPassword) {
+    return NextResponse.json({ error: 'Password mode is not configured on the server' }, { status: 503 });
+  }
+  if (!config.authPasswordHash && config.authPassword.length < MIN_PASSWORD_LENGTH) {
+    return NextResponse.json(
+      { error: `AUTH_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters` },
+      { status: 503 },
+    );
+  }
+  if (!config.sessionSecret) {
     return NextResponse.json({ error: 'Password mode is not configured on the server' }, { status: 503 });
   }
   if (config.sessionSecret.length < 16) {
     return NextResponse.json({ error: 'SESSION_SECRET must be at least 16 characters' }, { status: 503 });
   }
 
-  const ip = getClientIp(request.headers, config.trustProxyHops);
+  const ip = getClientIp(request.headers, config.trustProxyHops, config.clientIpHeader);
   const limiter = getLoginRateLimiter();
   const limited = limiter.consume(ip);
   if (!limited.ok) {
@@ -62,7 +76,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Enter a password' }, { status: 400 });
   }
 
-  if (!(await verifyPassword(parsed.data.password, config.authPasswordHash))) {
+  if (!(await verifyConfiguredPassword(parsed.data.password, config))) {
     return NextResponse.json({ error: 'Incorrect password' }, { status: 401 });
   }
 
