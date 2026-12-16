@@ -6,14 +6,13 @@ import { Logo } from '@/components/shell/Logo';
 import { Badge } from '@/components/ui/badge';
 import { HomeSearch } from '@/components/home/HomeSearch';
 import { ServerToolCard } from '@/components/home/ServerToolCard';
-import { PendingLink } from '@/components/shell/PendingLink';
 
 /**
  * Home screen (server component): search launcher, category tiles and the full
  * tool list are rendered on the server so the phone only hydrates a handful of
  * small islands.
  */
-export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
+export function HomeServerView({ tools, basePath = '' }: { tools: ToolMeta[]; basePath?: string }) {
   const groups = new Map<string, ToolMeta[]>();
   for (const tool of tools) {
     const list = groups.get(tool.category) ?? [];
@@ -27,7 +26,7 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-8">
       <div className="mb-6 flex items-center justify-between lg:hidden">
-        <Logo />
+        <Logo basePath={basePath} />
         <Badge>{tools.length} tools</Badge>
       </div>
 
@@ -50,9 +49,10 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
           {categoryGroups.map(({ category, tools: categoryTools }) => {
             const Icon = category.icon;
             return (
-              <PendingLink
+              <a
                 key={category.id}
-                href={`/c/${category.id}`}
+                href={`${basePath}/c/${category.id}`}
+                data-global-link=""
                 className="group flex min-h-[5.5rem] min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors hover:border-foreground/25 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring outline-none"
               >
                 <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-lg', category.tile)}>
@@ -65,7 +65,7 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
                   </span>
                 </span>
                 <ArrowRight className="size-4 shrink-0 text-muted-foreground/50" aria-hidden="true" />
-              </PendingLink>
+              </a>
             );
           })}
         </div>
@@ -82,24 +82,25 @@ export function HomeServerView({ tools }: { tools: ToolMeta[] }) {
           {categoryGroups.map(({ category, tools: categoryTools }) => {
             const Icon = category.icon;
             return (
-              <div key={category.id}>
+              <div key={category.id} className="home-tools-group">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <Icon className={cn('size-4 shrink-0', category.iconColor)} aria-hidden="true" />
                     <h3 className="truncate text-sm font-semibold text-foreground">{category.name}</h3>
                     <span className="text-xs text-muted-foreground">{categoryTools.length}</span>
                   </div>
-                  <PendingLink
-                    href={`/c/${category.id}`}
+                  <a
+                    href={`${basePath}/c/${category.id}`}
+                    data-global-link=""
                     className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
                   >
                     View category
                     <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </PendingLink>
+                  </a>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {categoryTools.map((tool) => (
-                    <ServerToolCard key={tool.slug} tool={tool} />
+                    <ServerToolCard key={tool.slug} tool={tool} basePath={basePath} />
                   ))}
                 </div>
               </div>

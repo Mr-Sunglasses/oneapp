@@ -1,6 +1,5 @@
 'use client';
 
-import * as Comlink from 'comlink';
 import { Camera, ImagePlus, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import meta from './meta';
@@ -16,6 +15,7 @@ import {
   type CompressFormat,
 } from './logic';
 import { useDebouncedValue } from '@/lib/client/hooks';
+import { comlinkWorkerClient, useWorkerJob } from '@/lib/client/use-worker-job';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -43,27 +43,10 @@ export default function ImageCompressorTool() {
   const [warning, setWarning] = useState<string | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  const apiRef = useRef<Comlink.Remote<CompressorWorkerApi> | null>(null);
   const requestRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      apiRef.current?.[Comlink.releaseProxy]?.();
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      apiRef.current = null;
-    };
-  }, []);
-
-  const getApi = useCallback(() => {
-    if (!apiRef.current) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url));
-      workerRef.current = worker;
-      apiRef.current = Comlink.wrap<CompressorWorkerApi>(worker);
-    }
-    return apiRef.current;
-  }, []);
+  const job = useWorkerJob<CompressorWorkerApi>(() =>
+    comlinkWorkerClient(new Worker(new URL('./worker.ts', import.meta.url))),
+  );
 
   const chooseFiles = useCallback((files: File[]) => {
     const next = files[0];
@@ -104,14 +87,30 @@ export default function ImageCompressorTool() {
   const debouncedFormat = useDebouncedValue(format, 60);
 
   useEffect(() => {
-    if (!file) return;
+    if (!file) {
+      requestRef.current += 1;
+      job.cancel();
+      setBusy(false);
+      return;
+    }
     const request = ++requestRef.current;
     setBusy(true);
     setError(null);
-    getApi()
-      .compress(file, { format: debouncedFormat, quality: debouncedQuality })
-      .then((compressed) => {
-        if (request !== requestRef.current) return;
+    job
+      .run((api) => api.compress(file, { format: debouncedFormat, quality: debouncedQuality }))
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          setResult(null);
+          const reason = outcome.error instanceof Error ? outcome.error.message : '';
+          setError(
+            reason.includes('too large') || reason.includes('could not be decoded')
+              ? reason
+              : 'This image could not be compressed in the browser. Try another image or output format.',
+          );
+          return;
+        }
+        const compressed = outcome.value;
         const blob = new Blob([compressed.buffer], { type: compressed.mime });
         setResult({
           blob,
@@ -122,20 +121,10 @@ export default function ImageCompressorTool() {
           format: debouncedFormat,
         });
       })
-      .catch((caught) => {
-        if (request !== requestRef.current) return;
-        setResult(null);
-        const reason = caught instanceof Error ? caught.message : '';
-        setError(
-          reason.includes('too large') || reason.includes('could not be decoded')
-            ? reason
-            : 'This image could not be compressed in the browser. Try another image or output format.',
-        );
-      })
       .finally(() => {
         if (request === requestRef.current) setBusy(false);
       });
-  }, [file, debouncedFormat, debouncedQuality, getApi]);
+  }, [file, debouncedFormat, debouncedQuality, job]);
 
   const formatInfo = COMPRESS_FORMATS[format];
   const savings = result && file ? formatSavings(file.size, result.blob.size) : null;
@@ -146,6 +135,7 @@ export default function ImageCompressorTool() {
 
   const removeImage = () => {
     requestRef.current += 1;
+    job.cancel();
     setFile(null);
     setResult(null);
     setBusy(false);

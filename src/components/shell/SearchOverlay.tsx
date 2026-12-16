@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation';
 import { ChevronRight, ClipboardPaste, Search, Server } from 'lucide-react';
 import type { ToolMeta } from '@/tools/_types';
+import { tools as allTools } from '@/tools/registry';
+import { isToolVisible } from '@/lib/tool-visibility';
 import { CATEGORIES } from '@/lib/categories';
 import { analyzePasted, buildPrefillHref, searchTools } from '@/lib/search';
 import { useShell } from '@/components/shell/ShellContext';
@@ -32,7 +34,6 @@ const PLANNED_NAMES: Record<string, string> = {
 type SearchOverlayProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tools: ToolMeta[];
   initialQuery?: string;
   onInitialQueryConsumed?: () => void;
 };
@@ -181,7 +182,7 @@ function PasteRow({
  * full-screen sheet on phones, a command palette on desktop. Includes
  * "paste anything" detection and one-tap clipboard paste.
  */
-export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onInitialQueryConsumed }: SearchOverlayProps) {
+export function SearchOverlay({ open, onOpenChange, initialQuery, onInitialQueryConsumed }: SearchOverlayProps) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
@@ -226,6 +227,9 @@ export function SearchOverlay({ open, onOpenChange, tools, initialQuery, onIniti
   }, [open]);
 
   const { config } = useShell();
+  // The registry (metadata + icons + paste matchers) is loaded with this lazy
+  // overlay chunk, not with the initial shell bundle.
+  const tools = useMemo(() => allTools.filter((tool) => isToolVisible(tool, config)), [config]);
   const pathname = usePathname();
   const activePath =
     config.basePath && pathname.startsWith(config.basePath)

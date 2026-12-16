@@ -1,8 +1,7 @@
 'use client';
 
-import * as Comlink from 'comlink';
 import { Eraser, LoaderCircle, Sparkles, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import meta from './meta';
 import {
   CODE_LANGUAGE_INFO,
@@ -21,6 +20,7 @@ import {
   type TabWidth,
 } from './logic';
 import { useDebouncedValue, usePastedInput } from '@/lib/client/hooks';
+import { comlinkWorkerClient, useWorkerJob } from '@/lib/client/use-worker-job';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -44,37 +44,24 @@ export default function CodeFormatterTool() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  const apiRef = useRef<Comlink.Remote<CodeFormatterWorkerApi> | null>(null);
   const requestRef = useRef(0);
+  const job = useWorkerJob<CodeFormatterWorkerApi>(() =>
+    comlinkWorkerClient(new Worker(new URL('./worker.ts', import.meta.url))),
+  );
 
   useEffect(() => {
     if (prefill !== null) setInput(prefill);
   }, [prefill]);
 
-  useEffect(() => {
-    return () => {
-      apiRef.current?.[Comlink.releaseProxy]?.();
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      apiRef.current = null;
-    };
-  }, []);
-
-  const getApi = useCallback(() => {
-    if (!apiRef.current) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url));
-      workerRef.current = worker;
-      apiRef.current = Comlink.wrap<CodeFormatterWorkerApi>(worker);
-    }
-    return apiRef.current;
-  }, []);
-
   const debouncedInput = useDebouncedValue(input, 300);
+  const debouncedLanguage = useDebouncedValue(language, 120);
+  const debouncedTabWidth = useDebouncedValue(tabWidth, 120);
+  const debouncedPrintWidth = useDebouncedValue(printWidth, 120);
 
   useEffect(() => {
     if (!debouncedInput.trim()) {
       requestRef.current += 1;
+      job.cancel();
       setOutput('');
       setError(null);
       setWarning(null);
@@ -85,6 +72,7 @@ export default function CodeFormatterTool() {
     const validation = validateCodeInput(debouncedInput);
     if (!validation.ok) {
       requestRef.current += 1;
+      job.cancel();
       setOutput('');
       setError(validation.error);
       setWarning(null);
@@ -96,10 +84,16 @@ export default function CodeFormatterTool() {
     const request = ++requestRef.current;
     setBusy(true);
     setError(null);
-    getApi()
-      .format(debouncedInput, language, { tabWidth, printWidth })
-      .then((result) => {
-        if (request !== requestRef.current) return;
+    job
+      .run((api) => api.format(debouncedInput, debouncedLanguage, { tabWidth: debouncedTabWidth, printWidth: debouncedPrintWidth }))
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          setOutput('');
+          setError('Formatting failed in the background worker. Try reloading the page.');
+          return;
+        }
+        const result = outcome.value;
         if (result.ok) {
           setOutput(result.output);
           setError(null);
@@ -108,15 +102,10 @@ export default function CodeFormatterTool() {
           setError(result.error);
         }
       })
-      .catch(() => {
-        if (request !== requestRef.current) return;
-        setOutput('');
-        setError('Formatting failed in the background worker. Try reloading the page.');
-      })
       .finally(() => {
         if (request === requestRef.current) setBusy(false);
       });
-  }, [debouncedInput, language, tabWidth, printWidth, getApi]);
+  }, [debouncedInput, debouncedLanguage, debouncedTabWidth, debouncedPrintWidth, job]);
 
   const info = CODE_LANGUAGE_INFO[language];
   const editorLanguage = language === 'json' ? 'json' : 'text';

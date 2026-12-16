@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { getServerConfig } from '@/lib/server/config';
+import { getServerConfig, isToolEnabled } from '@/lib/server/config';
 import { isAuthenticated } from '@/lib/server/auth';
 import { toPublicConfig } from '@/lib/server/config';
 import { Providers } from '@/app/providers';
+import { tools } from '@/tools/registry';
 import './globals.css';
 
 export const viewport: Viewport = {
@@ -51,6 +52,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const signedIn = await isAuthenticated(config, requestHeaders);
   const nonce = requestHeaders.get('x-nonce') ?? undefined;
   const publicConfig = toPublicConfig(config, signedIn);
+  const availableTools = tools
+    .filter((tool) => isToolEnabled(tool, config))
+    .map((tool) => ({ slug: tool.slug, category: tool.category }));
 
   return (
     <html lang="en" suppressHydrationWarning>
@@ -58,7 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-dvh font-sans antialiased">
-        <Providers config={publicConfig}>{children}</Providers>
+        <Providers config={publicConfig} availableTools={availableTools}>{children}</Providers>
       </body>
     </html>
   );

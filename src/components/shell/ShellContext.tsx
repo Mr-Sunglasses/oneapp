@@ -1,12 +1,12 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { ToolMeta } from '@/tools/_types';
+import type { ToolSummary } from '@/tools/_types';
 import type { PublicConfig } from '@/lib/server/config';
 
 export type ShellContextValue = {
   config: PublicConfig;
-  availableTools: ToolMeta[];
+  availableTools: ToolSummary[];
   openSearch: (initialQuery?: string) => void;
   closeSearch: () => void;
 };

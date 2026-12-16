@@ -14,5 +14,5 @@ export default async function HomePage() {
     if (!signedIn) redirect('/login?next=/');
   }
   const availableTools = tools.filter((tool) => isToolEnabled(tool, config));
-  return <HomeServerView tools={availableTools} />;
+  return <HomeServerView tools={availableTools} basePath={config.basePath} />;
 }

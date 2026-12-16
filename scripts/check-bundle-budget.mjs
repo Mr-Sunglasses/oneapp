@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const statsPath = resolve(root, '.next/diagnostics/route-bundle-stats.json');
-const BUDGET_BYTES = 200 * 1024;
+const BUDGET_BYTES = 170 * 1024;
 const ROUTES = ['/', '/t/[slug]'];
 const allowMissing = process.argv.slice(2).includes('--allow-missing');
 

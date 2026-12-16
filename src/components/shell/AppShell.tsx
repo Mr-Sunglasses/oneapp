@@ -3,16 +3,18 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import type { PublicConfig } from '@/lib/server/config';
-import { tools as allTools } from '@/tools/registry';
-import type { ToolMeta } from '@/tools/_types';
+import type { ToolSummary } from '@/tools/_types';
 import { cn } from '@/lib/utils';
-import { SIDEBAR_KEY, Sidebar } from '@/components/shell/Sidebar';
+
 import { BottomNav } from '@/components/shell/BottomNav';
 import { ShellContext, type ShellContextValue } from '@/components/shell/ShellContext';
 import { NavigationProgressProvider } from '@/components/shell/NavigationProgress';
 
 // Search (Base UI dialog) and the PWA manager are not needed for first paint or
 // hydration: load them on demand / when the browser is idle to keep phones fast.
+const Sidebar = dynamic(() => import('@/components/shell/Sidebar').then((mod) => mod.Sidebar), {
+  ssr: false,
+});
 const SearchOverlay = dynamic(() => import('@/components/shell/SearchOverlay').then((mod) => mod.SearchOverlay), {
   ssr: false,
 });
@@ -20,29 +22,29 @@ const PwaManager = dynamic(() => import('@/components/shell/PwaManager').then((m
   ssr: false,
 });
 
-export function isToolVisible(meta: ToolMeta, config: PublicConfig): boolean {
-  if (meta.runtime !== 'client' && !config.serverTools) return false;
-  if (meta.risk === 'abuse' && !config.allowAbuseTools) return false;
-  if (config.disabledTools.includes(meta.slug)) return false;
-  if (config.enabledTools.length > 0 && !config.enabledTools.includes(meta.slug)) return false;
-  if (config.disabledCategories.includes(meta.category)) return false;
-  return true;
-}
-
 /**
  * App frame: desktop sidebar + phone bottom tabs, one shared search overlay
  * (full-screen sheet on phones, command palette on desktop), skip link and
  * PWA update/offline notices.
  */
-export function AppShell({ config, children }: { config: PublicConfig; children: ReactNode }) {
+const SIDEBAR_KEY = 'oneapp:v1:sidebar-collapsed';
+
+export function AppShell({
+  config,
+  availableTools,
+  children,
+}: {
+  config: PublicConfig;
+  availableTools: ToolSummary[];
+  children: ReactNode;
+}) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchMounted, setSearchMounted] = useState(false);
   const [initialQuery, setInitialQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [desktop, setDesktop] = useState(false);
   const [pwaReady, setPwaReady] = useState(false);
   const [ready, setReady] = useState(false);
-
-  const availableTools = useMemo(() => allTools.filter((tool) => isToolVisible(tool, config)), [config]);
 
   useLayoutEffect(() => {
     try {
@@ -50,6 +52,16 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
     } catch {
       // Storage may be blocked; default layout is fine.
     }
+  }, []);
+
+  useEffect(() => {
+    // The desktop sidebar is hidden on phones; skip loading and hydrating it
+    // unless the viewport actually shows it.
+    const media = window.matchMedia('(min-width: 1024px)');
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
   }, []);
 
   useEffect(() => {
@@ -65,11 +77,27 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
       setSearchMounted(true);
       setSearchOpen(true);
     }
+  }, []);
 
-    // Register the service worker after the first paint/hydration so it never
-    // competes with the critical path. The offline test waits for readiness.
-    const timer = window.setTimeout(() => setPwaReady(true), 900);
-    return () => window.clearTimeout(timer);
+  useEffect(() => {
+    // Load the PWA manager and register the service worker only once the
+    // browser is idle, keeping it off the critical path and input latency.
+    let cancelled = false;
+    let idleHandle: number | null = null;
+    let timer: number | null = null;
+    const enable = () => {
+      if (!cancelled) setPwaReady(true);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      idleHandle = window.requestIdleCallback(enable, { timeout: 2500 });
+    } else {
+      timer = window.setTimeout(enable, 1500);
+    }
+    return () => {
+      cancelled = true;
+      if (idleHandle !== null) window.cancelIdleCallback(idleHandle);
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, []);
 
   const toggleSidebar = useCallback(() => {
@@ -122,7 +150,7 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
         >
           Skip to content
         </a>
-        <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+        {desktop ? <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} /> : null}
         <div
           className={cn(
             'min-h-dvh min-w-0 transition-[padding] duration-200',
@@ -142,7 +170,6 @@ export function AppShell({ config, children }: { config: PublicConfig; children:
           <SearchOverlay
             open={searchOpen}
             onOpenChange={onSearchOpenChange}
-            tools={availableTools}
             initialQuery={initialQuery}
             onInitialQueryConsumed={consumeInitialQuery}
           />

@@ -7,7 +7,6 @@ import { usePrefs } from '@/lib/client/prefs';
 import { cn } from '@/lib/utils';
 import { useShell } from '@/components/shell/ShellContext';
 import { THEME_LABELS, ThemeIcon } from '@/components/shell/ThemeToggle';
-import { PendingLink } from '@/components/shell/PendingLink';
 
 /**
  * Phone navigation: four large bottom tabs above the home-indicator safe area.
@@ -16,7 +15,8 @@ import { PendingLink } from '@/components/shell/PendingLink';
 export function BottomNav({ searchOpen }: { searchOpen: boolean }) {
   const pathname = usePathname();
   const keyboardOpen = useKeyboardOpen();
-  const { openSearch } = useShell();
+  const { openSearch, config } = useShell();
+  const basePath = config.basePath;
   const { theme, cycleTheme } = usePrefs();
 
   if (keyboardOpen) return null;
@@ -42,12 +42,12 @@ export function BottomNav({ searchOpen }: { searchOpen: boolean }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
-        <PendingLink href="/" aria-current={homeActive ? 'page' : undefined} className={itemClasses(homeActive)}>
+        <a href={`${basePath}/`} data-global-link="" aria-current={homeActive ? 'page' : undefined} className={itemClasses(homeActive)}>
           <span className={iconWrap(homeActive)}>
             <Home className={cn('size-[21px]', homeActive && 'stroke-[2.2]')} aria-hidden="true" />
           </span>
           <span>Home</span>
-        </PendingLink>
+        </a>
 
         <button
           type="button"
@@ -62,12 +62,12 @@ export function BottomNav({ searchOpen }: { searchOpen: boolean }) {
           <span>Search</span>
         </button>
 
-        <PendingLink href="/#all-tools" className={itemClasses(false)}>
+        <a href={`${basePath}/#all-tools`} data-global-link="" className={itemClasses(false)}>
           <span className={iconWrap(false)}>
             <LayoutGrid className="size-[21px]" aria-hidden="true" />
           </span>
           <span>All tools</span>
-        </PendingLink>
+        </a>
 
         <button type="button" onClick={cycleTheme} aria-label={themeLabel} title={themeLabel} className={itemClasses(false)}>
           <span className={iconWrap(false)}>

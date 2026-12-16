@@ -12,6 +12,7 @@ import {
   type HashAlgorithm,
 } from './logic';
 import { useDebouncedValue } from '@/lib/client/hooks';
+import { comlinkWorkerClient, useWorkerJob } from '@/lib/client/use-worker-job';
 import { formatBytes } from '@/lib/utils';
 import { ToolShell } from '@/components/tool/ToolShell';
 import { OutputPanel, EmptyState } from '@/components/tool/OutputPanel';
@@ -51,27 +52,10 @@ export default function HashGeneratorTool() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  const apiRef = useRef<Comlink.Remote<HashWorkerApi> | null>(null);
   const requestRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      apiRef.current?.[Comlink.releaseProxy]?.();
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      apiRef.current = null;
-    };
-  }, []);
-
-  const getApi = useCallback(() => {
-    if (!apiRef.current) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url));
-      workerRef.current = worker;
-      apiRef.current = Comlink.wrap<HashWorkerApi>(worker);
-    }
-    return apiRef.current;
-  }, []);
+  const job = useWorkerJob<HashWorkerApi>(() =>
+    comlinkWorkerClient(new Worker(new URL('./worker.ts', import.meta.url))),
+  );
 
   const debouncedText = useDebouncedValue(text, 180);
   const debouncedKey = useDebouncedValue(hmacKey, 180);
@@ -83,51 +67,67 @@ export default function HashGeneratorTool() {
     setBusy(true);
     setError(null);
     setProgress(0);
-    getApi()
-      .hashText(debouncedText, algorithm, hmac)
-      .then((value) => {
-        if (request !== requestRef.current) return;
-        setDigest(value);
-      })
-      .catch(() => {
-        if (request !== requestRef.current) return;
-        setDigest('');
-        setError('Hashing failed in the background worker. Try reloading the page.');
+    job
+      .run((api) => api.hashText(debouncedText, algorithm, hmac))
+      .then((outcome) => {
+        if (request !== requestRef.current || outcome.status === 'cancelled') return;
+        if (outcome.status === 'error') {
+          setDigest('');
+          setError('Hashing failed in the background worker. Try reloading the page.');
+          return;
+        }
+        setDigest(outcome.value);
       })
       .finally(() => {
         if (request === requestRef.current) setBusy(false);
       });
-  }, [mode, debouncedText, algorithm, hmac, getApi]);
+  }, [mode, debouncedText, algorithm, hmac, job]);
 
   const hashSelectedFile = useCallback(
-    async (selected: File) => {
+    (selected: File) => {
       const request = ++requestRef.current;
       setBusy(true);
       setError(null);
       setProgress(0);
       setDigest('');
-      try {
-        const value = await getApi().hashFile(
-          selected,
-          algorithm,
-          hmac,
-          Comlink.proxy((fraction: number) => {
-            if (request === requestRef.current) setProgress(fraction);
-          }),
-        );
-        if (request === requestRef.current) setDigest(value);
-      } catch {
-        if (request === requestRef.current) setError('Could not read that file. Try selecting it again.');
-      } finally {
-        if (request === requestRef.current) setBusy(false);
-      }
+      void job
+        .run((api) =>
+          api.hashFile(
+            selected,
+            algorithm,
+            hmac,
+            Comlink.proxy((fraction: number) => {
+              if (request === requestRef.current) setProgress(fraction);
+            }),
+          ),
+        )
+        .then((outcome) => {
+          if (request !== requestRef.current || outcome.status === 'cancelled') return;
+          if (outcome.status === 'error') {
+            setError('Could not read that file. Try selecting it again.');
+            return;
+          }
+          setDigest(outcome.value);
+        })
+        .finally(() => {
+          if (request === requestRef.current) setBusy(false);
+        });
     },
-    [algorithm, hmac, getApi],
+    [algorithm, hmac, job],
   );
 
   useEffect(() => {
-    if (mode === 'file' && file) void hashSelectedFile(file);
-  }, [mode, file, hashSelectedFile]);
+    if (mode !== 'file') return;
+    if (!file) {
+      requestRef.current += 1;
+      job.cancel();
+      setBusy(false);
+      setProgress(0);
+      setDigest('');
+      return;
+    }
+    hashSelectedFile(file);
+  }, [mode, file, hashSelectedFile, job]);
 
   const fileName = mode === 'file' ? file?.name ?? 'file' : 'text';
   const checksumLine = useMemo(
@@ -192,7 +192,7 @@ export default function HashGeneratorTool() {
                 compact
               />
               {file ? (
-                <Button variant="ghost" onClick={() => { setFile(null); setDigest(''); setError(null); }}>
+                <Button variant="ghost" onClick={() => { requestRef.current += 1; job.cancel(); setFile(null); setDigest(''); setError(null); setBusy(false); setProgress(0); }}>
                   Remove file
                 </Button>
               ) : null}
