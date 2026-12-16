@@ -2,6 +2,22 @@
 
 All notable changes to OneApp are documented here. This project follows semantic versioning for release tags.
 
+## 1.0.1 — 2026-12-16
+
+### Fixed
+
+- Transient duplicate tool mount caused by streamed Suspense boundaries racing hydration (duplicate DOM ids / double side
+  effects) (#30).
+
+### Added
+
+- Navigation pending feedback: per-link pending state and a delayed top progress bar, with reduced-motion support (#30).
+
+### CI
+
+- Parallel sharded Playwright jobs and browser + Next build caching, cutting CI time from ~6.5 to ~3 minutes (#29).
+- e2e flake fixes.
+
 ## 1.0.0 — 2026-12-16
 
 First production release of OneApp: a self-hosted, mobile-first essentials toolbox with **100 tools**, shipped as a

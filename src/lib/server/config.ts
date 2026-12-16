@@ -212,7 +212,7 @@ export function getServerConfig(): ServerConfig {
     logLevel: (env.LOG_LEVEL ?? 'info').toLowerCase(),
     basePath: normalizeBasePath(env.BASE_PATH),
     defaultTheme,
-    version: env.APP_VERSION ?? '1.0.0',
+    version: env.APP_VERSION ?? '1.0.1',
     buildId: env.APP_BUILD_ID ?? 'dev',
   };
   warnIfPasswordAuthMisconfigured(config);
