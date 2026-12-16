@@ -23,10 +23,12 @@ const CONFIG_ENV_KEYS = [
   'AUTH_MODE',
   'AUTH_SCOPE',
   'AUTH_PASSWORD_HASH',
+  'AUTH_PASSWORD',
   'SESSION_SECRET',
   'SESSION_TTL_HOURS',
   'SESSION_VERSION',
   'AUTH_PROXY_HEADER',
+  'CLIENT_IP_HEADER',
   'TRUST_PROXY_HOPS',
   'ALLOW_PRIVATE_TARGETS',
   'RATE_LIMIT_PER_MIN',
@@ -39,6 +41,7 @@ const CONFIG_ENV_KEYS = [
   'FILEDROP_MAX_TOTAL_BYTES',
   'LOG_LEVEL',
   'BASE_PATH',
+  'SEARCH_INDEXING',
   'CONFIG_FILE',
   'APP_VERSION',
   'APP_BUILD_ID',
@@ -180,6 +183,67 @@ describe('config parsing', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('accepts AUTH_PASSWORD as an alternative and warns once for short or ambiguous config', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      process.env.AUTH_MODE = 'password';
+      process.env.SESSION_SECRET = 'test-session-secret-that-is-long-enough';
+      process.env.AUTH_PASSWORD = 'correct-horse-battery';
+      expect(getServerConfig().authPassword).toBe('correct-horse-battery');
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      errorSpy.mockClear();
+      resetPasswordAuthWarningForTests();
+      process.env.AUTH_PASSWORD = 'short';
+      expect(getServerConfig().authPassword).toBe('short');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const shortLine = String(errorSpy.mock.calls[0]?.[0] ?? '');
+      expect(shortLine).toContain('AUTH_PASSWORD must be at least 8 characters');
+      expect(shortLine).not.toContain('short');
+
+      warnSpy.mockClear();
+      process.env.AUTH_PASSWORD = 'correct-horse-battery';
+      process.env.AUTH_PASSWORD_HASH = 'scrypt$16384$8$1$c2FsdA==$aGFzaA==';
+      expect(() => getServerConfig()).not.toThrow();
+      expect(() => getServerConfig()).not.toThrow();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const precedenceLine = String(warnSpy.mock.calls[0]?.[0] ?? '');
+      expect(precedenceLine).toContain('AUTH_PASSWORD_HASH takes precedence');
+      expect(precedenceLine).not.toContain('correct-horse-battery');
+    } finally {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('normalizes CLIENT_IP_HEADER and suppresses the TRUST_PROXY_HOPS=0 warning', () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      process.env.TRUST_PROXY_HOPS = '0';
+      process.env.SERVER_TOOLS = 'on';
+      process.env.CLIENT_IP_HEADER = ' CF-Connecting-IP ';
+      const config = getServerConfig();
+      expect(config.clientIpHeader).toBe('cf-connecting-ip');
+      expect(spy).not.toHaveBeenCalled();
+
+      process.env.CLIENT_IP_HEADER = 'not a header';
+      expect(getServerConfig().clientIpHeader).toBe('');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('defaults SEARCH_INDEXING off and parses explicit on/off values', () => {
+    expect(getServerConfig().searchIndexing).toBe(false);
+    process.env.SEARCH_INDEXING = 'on';
+    expect(getServerConfig().searchIndexing).toBe(true);
+    process.env.SEARCH_INDEXING = 'true';
+    expect(getServerConfig().searchIndexing).toBe(true);
+    process.env.SEARCH_INDEXING = 'off';
+    expect(getServerConfig().searchIndexing).toBe(false);
   });
 
   it('defaults version to the release version and allows APP_VERSION override', () => {

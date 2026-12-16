@@ -1,10 +1,28 @@
+import { isIP } from 'node:net';
+
 /**
  * Client IP extraction for rate limiting and logs (plan section 7.8).
+ *
+ * When `clientIpHeader` is configured (for example `cf-connecting-ip` behind
+ * Cloudflare Tunnel) its single-IP value is used first. This is only safe when
+ * every request passes through a proxy that overwrites that header at the
+ * edge; otherwise clients can spoof it. Invalid or missing values fall back to
+ * the X-Forwarded-For/TRUST_PROXY_HOPS logic below.
+ *
  * X-Forwarded-For is a comma-separated chain, oldest (client) first and the
  * nearest proxy last. `trustProxyHops` says how many entries our own proxies
  * appended, so the entry just before them is the client.
  */
-export function getClientIp(headers: Headers, trustProxyHops: number): string {
+export function getClientIp(headers: Headers, trustProxyHops: number, clientIpHeader = ''): string {
+  const configuredHeader = clientIpHeader.trim().toLowerCase();
+  if (configuredHeader) {
+    const headerValue = headers.get(configuredHeader)?.trim();
+    if (headerValue) {
+      const candidate = normalizeIp(headerValue);
+      if (isIP(candidate)) return candidate;
+    }
+  }
+
   // With no trusted proxy every forwarded header can be spoofed by the client.
   if (!Number.isFinite(trustProxyHops) || trustProxyHops <= 0) return 'unknown';
 

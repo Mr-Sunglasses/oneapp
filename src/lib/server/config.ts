@@ -17,10 +17,12 @@ export type ServerConfig = {
   authMode: AuthMode;
   authScope: AuthScope;
   authPasswordHash: string;
+  authPassword: string;
   sessionSecret: string;
   sessionTtlHours: number;
   sessionVersion: string;
   proxyAuthHeader: string;
+  clientIpHeader: string;
   trustProxyHops: number;
   allowPrivateTargets: boolean;
   rateLimitPerMin: number;
@@ -34,9 +36,13 @@ export type ServerConfig = {
   logLevel: string;
   basePath: string;
   defaultTheme: ThemePreference;
+  searchIndexing: boolean;
   version: string;
   buildId: string;
 };
+
+/** Minimum length for AUTH_PASSWORD when no pre-computed hash is configured. */
+export const MIN_PASSWORD_LENGTH = 8;
 
 const TRUE = new Set(['1', 'true', 'on', 'yes', 'enabled']);
 const FALSE = new Set(['0', 'false', 'off', 'no', 'disabled']);
@@ -115,6 +121,11 @@ function parseAuthMode(value: string | undefined): AuthMode {
   throw new Error(`Invalid AUTH_MODE "${raw}" (expected one of: ${AUTH_MODES.join(', ')})`);
 }
 
+function normalizeHeaderName(value: string | undefined): string {
+  const normalized = (value ?? '').trim().toLowerCase();
+  return /^[a-z0-9_-]+$/.test(normalized) ? normalized : '';
+}
+
 function parseAuthScope(value: string | undefined): AuthScope {
   const raw = (value ?? '').trim();
   if (!raw) return 'server-tools';
@@ -124,10 +135,12 @@ function parseAuthScope(value: string | undefined): AuthScope {
 }
 
 let passwordAuthWarningLogged = false;
+let passwordPrecedenceWarningLogged = false;
 
-/** Reset the one-time password-mode startup warning. For tests only. */
+/** Reset the one-time password-mode startup warnings. For tests only. */
 export function resetPasswordAuthWarningForTests(): void {
   passwordAuthWarningLogged = false;
+  passwordPrecedenceWarningLogged = false;
 }
 
 let proxyHopsWarningLogged = false;
@@ -138,7 +151,7 @@ export function resetProxyHopsWarningForTests(): void {
 }
 
 function warnIfProxyHopsMisconfigured(config: ServerConfig): void {
-  if (proxyHopsWarningLogged || config.trustProxyHops !== 0 || !config.serverTools) return;
+  if (proxyHopsWarningLogged || config.trustProxyHops !== 0 || !config.serverTools || config.clientIpHeader) return;
   proxyHopsWarningLogged = true;
   log(
     'warn',
@@ -149,9 +162,22 @@ function warnIfProxyHopsMisconfigured(config: ServerConfig): void {
 }
 
 function warnIfPasswordAuthMisconfigured(config: ServerConfig): void {
-  if (passwordAuthWarningLogged || config.authMode !== 'password') return;
+  if (config.authMode !== 'password') return;
+  if (!passwordPrecedenceWarningLogged && config.authPasswordHash && config.authPassword) {
+    passwordPrecedenceWarningLogged = true;
+    log(
+      'warn',
+      'Both AUTH_PASSWORD_HASH and AUTH_PASSWORD are set; AUTH_PASSWORD_HASH takes precedence and AUTH_PASSWORD is ignored.',
+    );
+  }
+  if (passwordAuthWarningLogged) return;
   const problems: string[] = [];
-  if (!config.authPasswordHash) problems.push('AUTH_PASSWORD_HASH is missing');
+  if (!config.authPasswordHash) {
+    if (!config.authPassword) problems.push('AUTH_PASSWORD_HASH or AUTH_PASSWORD is missing');
+    else if (config.authPassword.length < MIN_PASSWORD_LENGTH) {
+      problems.push(`AUTH_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    }
+  }
   if (!config.sessionSecret) problems.push('SESSION_SECRET is missing');
   else if (config.sessionSecret.length < 16) problems.push('SESSION_SECRET must be at least 16 characters');
   if (problems.length === 0) return;
@@ -190,10 +216,14 @@ export function getServerConfig(): ServerConfig {
     authMode,
     authScope,
     authPasswordHash: env.AUTH_PASSWORD_HASH ?? '',
+    authPassword: env.AUTH_PASSWORD ?? '',
     sessionSecret: env.SESSION_SECRET ?? '',
     sessionTtlHours: intEnv(env.SESSION_TTL_HOURS, 720, 1, 8760),
     sessionVersion: (env.SESSION_VERSION ?? '').trim() || '1',
     proxyAuthHeader: (env.AUTH_PROXY_HEADER ?? 'Remote-User').trim() || 'Remote-User',
+    // Only trusted when every request passes through a proxy that overwrites
+    // this header (for example cf-connecting-ip behind Cloudflare Tunnel).
+    clientIpHeader: normalizeHeaderName(env.CLIENT_IP_HEADER),
     trustProxyHops: intEnv(env.TRUST_PROXY_HOPS, 1, 0, 10),
     allowPrivateTargets: boolEnv(env.ALLOW_PRIVATE_TARGETS, false),
     rateLimitPerMin: intEnv(env.RATE_LIMIT_PER_MIN, 60, 1, 100000),
@@ -212,6 +242,7 @@ export function getServerConfig(): ServerConfig {
     logLevel: (env.LOG_LEVEL ?? 'info').toLowerCase(),
     basePath: normalizeBasePath(env.BASE_PATH),
     defaultTheme,
+    searchIndexing: boolEnv(env.SEARCH_INDEXING, false),
     version: env.APP_VERSION ?? '1.0.1',
     buildId: env.APP_BUILD_ID ?? 'dev',
   };

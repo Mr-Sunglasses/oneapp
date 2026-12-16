@@ -18,7 +18,7 @@ export async function performIpLookup(ip: string, trustProxy: boolean, now?: num
 const check = {
   schema: whatsMyIpSchema,
   async handler(_input: WhatsMyIpInput, { config, ip }: ServerToolContext): Promise<WhatsMyIpResponse> {
-    return performIpLookup(ip, config.trustProxyHops > 0);
+    return performIpLookup(ip, config.trustProxyHops > 0 || Boolean(config.clientIpHeader));
   },
 };
 

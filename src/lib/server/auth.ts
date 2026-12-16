@@ -1,6 +1,6 @@
 import 'server-only';
-import { scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
-import type { ServerConfig } from '@/lib/server/config';
+import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { MIN_PASSWORD_LENGTH, type ServerConfig } from '@/lib/server/config';
 
 export { safeNext, safeNextPath } from '@/lib/server/next-path';
 
@@ -72,6 +72,37 @@ export async function verifyPassword(password: string, stored: string): Promise<
   } catch {
     return false;
   }
+}
+
+type DerivedPlaintextHash = { password: string; hash: string };
+let derivedPlaintextHash: DerivedPlaintextHash | null = null;
+
+/**
+ * Derive a scrypt hash once per configured AUTH_PASSWORD value, then run the
+ * normal verifyPassword/timingSafeEqual path. Caching the derived hash (keyed
+ * by the env value) avoids touching scrypt per comparison while picking up
+ * environment changes. The plaintext value itself is never compared.
+ */
+async function derivePasswordHash(password: string): Promise<string> {
+  if (derivedPlaintextHash?.password === password) return derivedPlaintextHash.hash;
+  const N = 16384;
+  const r = 8;
+  const p = 1;
+  const salt = randomBytes(16);
+  const derived = await scryptAsync(password, salt, 32, { N, r, p, maxmem: 64 * 1024 * 1024 });
+  const hash = `scrypt$${N}$${r}$${p}$${salt.toString('base64')}$${derived.toString('base64')}`;
+  derivedPlaintextHash = { password, hash };
+  return hash;
+}
+
+/** Verify against AUTH_PASSWORD_HASH (preferred) or plaintext AUTH_PASSWORD. */
+export async function verifyConfiguredPassword(
+  password: string,
+  config: Pick<ServerConfig, 'authPasswordHash' | 'authPassword'>,
+): Promise<boolean> {
+  if (config.authPasswordHash) return verifyPassword(password, config.authPasswordHash);
+  if (!config.authPassword || config.authPassword.length < MIN_PASSWORD_LENGTH) return false;
+  return verifyPassword(password, await derivePasswordHash(config.authPassword));
 }
 
 export async function createSessionToken(

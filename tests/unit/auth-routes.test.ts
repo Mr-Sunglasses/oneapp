@@ -9,11 +9,13 @@ const ENV_KEYS = [
   'AUTH_MODE',
   'AUTH_SCOPE',
   'AUTH_PASSWORD_HASH',
+  'AUTH_PASSWORD',
   'SESSION_SECRET',
   'SESSION_TTL_HOURS',
   'SESSION_VERSION',
   'BASE_PATH',
   'RATE_LIMIT_PER_MIN',
+  'CLIENT_IP_HEADER',
   'TRUST_PROXY_HOPS',
   'CONFIG_FILE',
 ] as const;
@@ -118,6 +120,63 @@ describe('login route', () => {
       { params: Promise.resolve({ slug: 'dns-lookup', action: 'lookup' }) },
     );
     expect(after.status).toBe(401);
+  });
+
+  it('signs in with plaintext AUTH_PASSWORD when no hash is configured', async () => {
+    delete process.env.AUTH_PASSWORD_HASH;
+    process.env.AUTH_PASSWORD = 'correct-horse-battery';
+    const ok = await loginPOST(jsonRequest(url, { password: 'correct-horse-battery' }));
+    expect(ok.status).toBe(200);
+
+    const wrong = await loginPOST(jsonRequest(url, { password: 'correct-horse-battery-wrong' }));
+    expect(wrong.status).toBe(401);
+
+    process.env.AUTH_PASSWORD = 'new-password-value';
+    const old = await loginPOST(jsonRequest(url, { password: 'correct-horse-battery' }));
+    expect(old.status).toBe(401);
+    const fresh = await loginPOST(jsonRequest(url, { password: 'new-password-value' }));
+    expect(fresh.status).toBe(200);
+  });
+
+  it('refuses login with 503 when AUTH_PASSWORD is too short or credentials are missing', async () => {
+    delete process.env.AUTH_PASSWORD_HASH;
+    process.env.AUTH_PASSWORD = 'short';
+    const short = await loginPOST(jsonRequest(url, { password: 'short' }));
+    expect(short.status).toBe(503);
+    expect(((await short.json()) as { error: string }).error).toContain('at least 8 characters');
+
+    delete process.env.AUTH_PASSWORD;
+    const missing = await loginPOST(jsonRequest(url, { password: 'whatever' }));
+    expect(missing.status).toBe(503);
+  });
+
+  it('prefers AUTH_PASSWORD_HASH when both AUTH_PASSWORD_HASH and AUTH_PASSWORD are set', async () => {
+    process.env.AUTH_PASSWORD_HASH = makeHash(PASSWORD);
+    process.env.AUTH_PASSWORD = 'plain-password-value';
+    const plain = await loginPOST(jsonRequest(url, { password: 'plain-password-value' }));
+    expect(plain.status).toBe(401);
+    const hashed = await loginPOST(jsonRequest(url, { password: PASSWORD }));
+    expect(hashed.status).toBe(200);
+  });
+
+  it('uses CLIENT_IP_HEADER for separate login rate-limit buckets', async () => {
+    process.env.CLIENT_IP_HEADER = 'cf-connecting-ip';
+    process.env.TRUST_PROXY_HOPS = '0';
+    const ip = '203.0.113.50';
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await loginPOST(
+        jsonRequest(url, { password: 'wrong' }, { 'cf-connecting-ip': ip, 'x-forwarded-for': '198.51.100.1' }),
+      );
+      expect(response.status).toBe(401);
+    }
+    const blocked = await loginPOST(
+      jsonRequest(url, { password: PASSWORD }, { 'cf-connecting-ip': ip }),
+    );
+    expect(blocked.status).toBe(429);
+    const other = await loginPOST(
+      jsonRequest(url, { password: PASSWORD }, { 'cf-connecting-ip': '203.0.113.51' }),
+    );
+    expect(other.status).toBe(200);
   });
 
   it('rejects wrong passwords', async () => {
