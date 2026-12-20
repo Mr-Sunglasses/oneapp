@@ -27,7 +27,8 @@ describe('tool registry', () => {
       expect(['stable', 'beta']).toContain(tool.status);
       expect(['client', 'server', 'server+storage']).toContain(tool.runtime);
     }
-    expect(PLANNED_TOOL_COUNT).toBe(100);
+    expect(PLANNED_TOOL_COUNT).toBe(106);
+    expect(tools.length).toBe(PLANNED_TOOL_COUNT);
   });
 
   it('has a valid category and loader entry for every tool', () => {

@@ -13,6 +13,12 @@ import mergePdf from './merge-pdf/meta';
 import unixTimestampConverter from './unix-timestamp-converter/meta';
 import unitConverter from './unit-converter/meta';
 import dnsLookup from './dns-lookup/meta';
+import discountTaxCalculator from './discount-tax-calculator/meta';
+import unitPriceComparison from './unit-price-comparison/meta';
+import expenseSplitter from './expense-splitter/meta';
+import fileEncrypt from './file-encrypt/meta';
+import pdfFormFiller from './pdf-form-filler/meta';
+import imageAnnotate from './image-annotate/meta';
 import fileTypeHex from './file-type-hex/meta';
 import zipTool from './zip-tool/meta';
 import audioEditor from './audio-editor/meta';
@@ -206,6 +212,12 @@ export const tools: ToolMeta[] = [
   audioEditor,
   zipTool,
   fileTypeHex,
+  discountTaxCalculator,
+  unitPriceComparison,
+  expenseSplitter,
+  fileEncrypt,
+  pdfFormFiller,
+  imageAnnotate,
 ];
 
 export const toolsBySlug: Map<string, ToolMeta> = new Map(tools.map((tool) => [tool.slug, tool]));
@@ -214,5 +226,5 @@ export function getToolMeta(slug: string): ToolMeta | undefined {
   return toolsBySlug.get(slug);
 }
 
-/** Phase 1 slice: 14 tools out of the planned 100. */
-export const PLANNED_TOOL_COUNT = 100;
+/** Tools planned and live: 100 from Phases 1–4 plus 6 daily-use tools from Phase 5. */
+export const PLANNED_TOOL_COUNT = 106;

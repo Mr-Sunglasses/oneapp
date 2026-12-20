@@ -23,7 +23,7 @@ ENV BASE_PATH=${BASE_PATH} \
 RUN pnpm build
 
 FROM node:26-slim AS runner
-ARG APP_VERSION=1.1.0
+ARG APP_VERSION=1.2.0
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

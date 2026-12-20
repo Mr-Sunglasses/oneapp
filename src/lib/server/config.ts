@@ -243,7 +243,7 @@ export function getServerConfig(): ServerConfig {
     basePath: normalizeBasePath(env.BASE_PATH),
     defaultTheme,
     searchIndexing: boolEnv(env.SEARCH_INDEXING, false),
-    version: env.APP_VERSION ?? '1.1.0',
+    version: env.APP_VERSION ?? '1.2.0',
     buildId: env.APP_BUILD_ID ?? 'dev',
   };
   warnIfPasswordAuthMisconfigured(config);

@@ -8,7 +8,7 @@ Plan version 3, 2026-12-15. Phases 1–4 implemented; milestone statuses updated
 
 ## Implementation status (2026-12-15)
 
-This repository contains all four phases of this plan: **100 of 100 live tools**, including the final Phase 4 storage, media, OCR and PDF-protect tools. The full technical evidence and deviations are in
+This repository contains all four phases of this plan (**100 of 100 planned tools**, including the final Phase 4 storage, media, OCR and PDF-protect tools) plus the first Phase 5 batch of 6 daily-use tools, so **106 tools are live**. The full technical evidence and deviations are in
 [`docs/phase-0.md`](./phase-0.md); the short version:
 
 | Milestone | Status | What exists / what is left |
@@ -18,7 +18,7 @@ This repository contains all four phases of this plan: **100 of 100 live tools**
 | **Phase 2 — To about 50 tools** | **Complete — 50/50 tools live; Android real-device confirmation pending** | Phase 2 foundations landed (`pnpm new-tool`, contributor README, bundle budget, installable manifest/icons, offline, share target) plus **18 new browser tools**: case, line, find/replace, lorem, slug, hidden-character inspector, scratchpad, URL, HTML entities, number bases, colour converter, contrast, gradients, percentages, tip split, data size, regex tester and Docker Compose. A second batch added 11 more: Base64 file/data URI, JWT decoder/verifier, JSON/YAML/TOML/XML converter, CSV/JSON converter with table preview, password strength checker (zxcvbn), TOTP generator, random number/dice/coin/list picker, AES-GCM text encryption, Markdown editor with sandboxed preview, IPv4/IPv6 subnet calculator and Meta/Open Graph generator. A third batch added the final 7: JSON→TypeScript types, JSONPath tester, SQL formatter, code formatter, timezone converter/meeting planner, date calculator and cron expression explainer. POST multipart file share target landed (service worker → Cache Storage → `/share?in=<id>`, latest 5 payloads, cleared on logout). Remaining: Android/Chromium real-device confirmation. |
 | **Phase 3 — To about 85 tools** | **Done — 34 tools added; deferred items completed in Phase 4; real-device sign-off pending** | Added 34 tools: 8 images, 7 PDF, 7 server lookups and 12 other browser tools. Deferred items later landed in Phase 4: currency converter (#77), WiFi QR (#3), barcode generator (#4), HEIC (#44), OCR (#50) and PDF protect (#59). Nonce CSP, timeout-guarded regex worker and PBKDF2 600k default landed. |
 | **Phase 4 — To 100 tools** | **Done — 100/100 tools live** | Added the final 16 tools: WiFi QR card, barcode generator, HEIC converter, OCR, PDF protect, currency converter, encrypted pastebin, URL shortener, file drop, voice recorder, screen recorder, webcam/mic test, video editor, audio editor, ZIP tool and file-type/hex viewer. SQLite (`node:sqlite`) storage + hourly expiry sweep, `/s/[code]`, `/f/[id]`, `/api/file-drop/upload`, self-hosted OCR/qpdf/HEIC assets; URL shortener and file drop are risk-flagged and off by default unless `ALLOW_ABUSE_TOOLS=on`. |
-| **Phase 5 — Later** | **Not started** | Translations, lite static image, tool chaining. |
+| **Phase 5 — Daily-use tools and later work** | **In progress — batch 1 done (6 tools, 106 live)** | Batch 1 added 6 browser-only tools that need no new dependencies: discount and tax calculator, unit price comparison, group expense splitter, file encryption (`.oaenc`, chunked AES-256-GCM), PDF form filling and image markup. See section 5, “Phase 5 additions”. Still to do: the rest of the Phase 5 shortlist, translations, the lite static image and tool chaining. |
 
 **Verified in this environment:** `pnpm typecheck`, `pnpm lint` (0 problems), **1033 unit tests across 133 files**, `pnpm check:licenses` (**332 production packages**; Phase 4 additions `bwip-js`, `@keeratita/heic-converter`, `tesseract.js`, `qpdf-run`, `mediabunny`, `gifenc`, `file-type` are permissive or reviewed exception `mediabunny` MPL-2.0), `pnpm build` (Turbopack),
 `pnpm check:budget` (**158.0 KB gzip home / 160.9 KB gzip tool page**, 170 KB enforced budget), navigation spec (18 tests across desktop and phone Chromium), phase-4 spec (6 tests across desktop and phone Chromium), Playwright smoke generated from the registry for all 100 tools (desktop Chromium and phone Chromium), phase-2/phase-3 flows,
@@ -322,6 +322,25 @@ Run: **C** = browser only, **S** = needs server, **S+DB** = server with storage.
 | 98 | Audio converter and trimmer | C | `mediabunny` + Web Audio; WAV export, compressed formats when supported | ✅ |
 | 99 | ZIP create / extract | C | `fflate` | ✅ |
 | 100 | File type identifier and hex viewer | C | `file-type` + first 64 KB hex/ASCII dump | ✅ |
+
+### Phase 5 additions (daily use)
+
+Chosen for everyday, non-developer value. All run in the browser and reuse existing dependencies.
+
+| # | Tool | Run | Library / notes | Status |
+|---|---|---|---|---|
+| 101 | Discount and tax calculator | C | stacked discounts, add/remove tax, CGST/SGST half split, original price | ✅ |
+| 102 | Unit price comparison | C | per 100 g / kg / L / fl oz / item, multipacks | ✅ |
+| 103 | Group expense splitter | C | integer cents, partial splits, greedy settle-up (≤ n − 1 payments), local autosave | ✅ |
+| 104 | Encrypt and decrypt files | C | Web Crypto AES-256-GCM, 1 MiB chunks, counter IVs, header + final-flag AAD; format documented in `logic.ts` | ✅ |
+| 105 | Fill PDF forms | C | `@cantoo/pdf-lib` AcroForm in a worker; writes only changed fields; flatten; WinAnsi check | ✅ |
+| 106 | Image markup | C | canvas; vector shapes redrawn at full size, capped at 16.7 MP for iOS | ✅ |
+
+**Phase 5 shortlist, not built yet:** hours/duration calculator, number to words (lakh/crore and international), PDF to text (`pdfjs-dist`
+plus OCR fallback), text to speech (local voices only), flashlight/magnifier, compass and spirit level, sound level meter, metronome/tone
+generator, screen and keyboard testers, passport photo sheet, image collage, image watermark, local device-to-device transfer over WebRTC
+(needs a new signalling endpoint and its own design pass), and developer reference tools (HTTP status, MIME, chmod, JSON diff,
+Markdown table, cURL converter).
 
 ### Left out, or off by default
 
