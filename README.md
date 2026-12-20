@@ -11,7 +11,7 @@ Most tools run entirely in your browser, so files and text never leave the devic
 [Issues](https://github.com/Mr-Sunglasses/oneapp/issues) ·
 [GHCR image](https://github.com/Mr-Sunglasses/oneapp/pkgs/container/oneapp) (`docker pull ghcr.io/mr-sunglasses/oneapp:latest`)
 
-> **Status (2026-12-15):** Phases 1–4 complete — **100 of 100 tools** live, mobile shell and shared
+> **Status (2026-12-20):** Phases 1–4 complete (**100 of 100 planned tools**) plus the first Phase 5 batch, so **106 tools** are live, with a mobile shell and shared
 > tool components, SQLite-backed expiring pastebin/URL shortener/file drop, self-hosted OCR/qpdf/HEIC assets, PWA install/offline support,
 > per-request nonce CSP, link/text/file share target, Docker image, CI and tests. The UI is a neutral, flat public-utility design with a
 > monochrome logo/icon and a single System/Light/Dark theme toggle; there are no accounts, favourites, recents or settings pages. Shared
@@ -138,6 +138,17 @@ Most tools run entirely in your browser, so files and text never leave the devic
 | Create and extract ZIP files | Browser | build or extract ZIP archives locally (`fflate`) |
 | File type identifier and hex viewer | Browser | real type from magic bytes plus hex/ASCII dump (`file-type`) |
 
+### Phase 5 additions (6 more, 106 total)
+
+| Tool | Runs | Notes |
+|---|---|---|
+| Discount and tax calculator | Browser | stacked discounts, add or remove sales tax/VAT/GST, original price from a sale price |
+| Unit price comparison | Browser | best value per 100 g, kg, L, fl oz or item across pack sizes and multipacks |
+| Group expense splitter | Browser | who paid what, partial splits and the fewest settle-up payments; saved on the device only |
+| Encrypt and decrypt files | Browser | chunked AES-256-GCM + PBKDF2 (600k) `.oaenc` files; the file name is encrypted too |
+| Fill PDF forms | Browser | text, checkbox, dropdown and radio fields by page; optional flatten; share-in from the phone |
+| Image markup | Browser | arrows, boxes, circles, pen, highlighter, numbered steps and text; full-resolution PNG/JPEG |
+
 **Storage and uploads:** encrypted pastebin, URL shortener and file drop share `src/lib/server/server-storage.ts` (built-in
 `node:sqlite` + WAL under `DATA_DIR/oneapp.sqlite`, with an hourly expiry sweep and per-read expiry cleanup; uploaded drop files live
 under `DATA_DIR/file-drops`). Size limits are `PASTE_MAX_BYTES` (256 KiB default), `FILEDROP_MAX_BYTES` (25 MiB per file default)
@@ -228,9 +239,9 @@ Common checks:
 |---|---|
 | `pnpm typecheck` | TypeScript strict check |
 | `pnpm lint` | ESLint (Next core-web-vitals + TypeScript) |
-| `pnpm test` | Vitest: 129 files, 949 tests — every tool's `logic.ts`, registry contract, server tool handlers, SQLite storage, SSRF, auth, rate limiting, DNS handler, theme storage/config |
-| `pnpm test:smoke` | Playwright smoke suite for all 100 tools in each configured profile |
-| `pnpm test:e2e` | Full Playwright suite: smoke, navigation, flows, phase-2/phase-3/phase-4, share-in, phone acceptance, offline |
+| `pnpm test` | Vitest: 139 files, 1087 tests — every tool's `logic.ts`, registry contract, server tool handlers, SQLite storage, SSRF, auth, rate limiting, DNS handler, theme storage/config |
+| `pnpm test:smoke` | Playwright smoke suite for every tool in each configured profile |
+| `pnpm test:e2e` | Full Playwright suite: smoke, navigation, flows, phase-2/phase-3/phase-4/phase-5, share-in, phone acceptance, offline |
 | `pnpm check:licenses` | Production dependency licence allow-list |
 | `pnpm build && pnpm check:budget` | Shared first-load JS budget (≤ 200 KB gzip) from the build stats |
 | `pnpm new-tool <slug>` | Scaffold a new tool folder and wire the registry + loader |
@@ -488,7 +499,7 @@ Design rules enforced by tests:
 
 Tracked in `docs/plan.md` and `docs/phase-0.md`:
 
-- **No tools remaining:** all 100 tools are live; Phase 4 added the final 16 (Wi-Fi QR, barcode generator, HEIC, OCR, PDF protect, currency converter, encrypted pastebin, URL shortener, file drop, voice/screen recorders, webcam/mic test, video/audio editors, ZIP tool, file type/hex).
+- **Phase 5 shortlist:** the first 6 daily-use tools are live; the rest of the shortlist is in `docs/plan.md` section 5. All 100 originally planned tools are live; Phase 4 added the final 16 (Wi-Fi QR, barcode generator, HEIC, OCR, PDF protect, currency converter, encrypted pastebin, URL shortener, file drop, voice/screen recorders, webcam/mic test, video/audio editors, ZIP tool, file type/hex).
 - **Real-device passes** on physical iPhone (Safari, installed PWA) and Android (Chrome, install, share target, camera/torch, microphone,
   system share sheet, keyboard behaviour). Emulation and Chromium checks pass; the WebKit Playwright profile runs in CI.
 - **File share target (images/PDFs):** implemented as a POST multipart share target handled by `public/sw.js` (Cache Storage, latest 5 payloads, cleared on logout), with `/share` offering image converter / Merge PDFs prefilled; Android/Chromium installed-app real-device confirmation is still pending.

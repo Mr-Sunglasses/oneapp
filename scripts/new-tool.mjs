@@ -74,7 +74,8 @@ const loaderPath = resolve(toolsDir, 'loaders.client.tsx');
 const originalLoader = readFileSync(loaderPath, 'utf8');
 let loader = originalLoader;
 const loaderAnchor = 'export const toolComponents: Record<string, ComponentType> = {\n';
-const loaderEntry = `  '${slug}': dynamic(() => import('./${slug}/tool'), { loading: () => <ToolLoading /> }),\n`;
+// No `loading` option: loaders.client.tsx explains why it can duplicate the tool during hydration.
+const loaderEntry = `  '${slug}': dynamic(() => import('./${slug}/tool')),\n`;
 if (!loader.includes(loaderAnchor)) {
   fail('Could not update src/tools/loaders.client.tsx (expected anchor was not found).');
 }

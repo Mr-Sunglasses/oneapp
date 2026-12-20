@@ -37,7 +37,7 @@ export default defineConfig({
       SERVER_TOOLS: 'on',
       AUTH_MODE: 'none',
       LOG_LEVEL: 'warn',
-      // E2E covers all 100 tools, including the risk-flagged sharing tools.
+      // E2E covers every tool, including the risk-flagged sharing tools.
       ALLOW_ABUSE_TOOLS: 'on',
       // Keep rate limiting out of the way of 4 parallel workers exercising every tool.
       RATE_LIMIT_PER_MIN: '1000',

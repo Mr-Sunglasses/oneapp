@@ -16,6 +16,12 @@ import type { ComponentType } from 'react';
  * in place.
  */
 export const toolComponents: Record<string, ComponentType> = {
+  'discount-tax-calculator': dynamic(() => import('./discount-tax-calculator/tool')),
+  'unit-price-comparison': dynamic(() => import('./unit-price-comparison/tool')),
+  'expense-splitter': dynamic(() => import('./expense-splitter/tool')),
+  'file-encrypt': dynamic(() => import('./file-encrypt/tool')),
+  'pdf-form-filler': dynamic(() => import('./pdf-form-filler/tool')),
+  'image-annotate': dynamic(() => import('./image-annotate/tool')),
   'file-type-hex': dynamic(() => import('./file-type-hex/tool')),
   'zip-tool': dynamic(() => import('./zip-tool/tool')),
   'audio-editor': dynamic(() => import('./audio-editor/tool')),

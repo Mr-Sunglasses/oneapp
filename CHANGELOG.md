@@ -2,6 +2,23 @@
 
 All notable changes to OneApp are documented here. This project follows semantic versioning for release tags.
 
+## Unreleased
+
+### Added
+
+- Six daily-use tools (Phase 5 batch 1), all browser-only, with no new dependencies:
+  - **Discount and tax calculator:** stacked discounts, add or remove sales tax/VAT/GST (with a half-split for CGST/SGST), and original price from a sale price.
+  - **Unit price comparison:** price per 100 g / kg / L / fl oz / item across pack sizes and multipacks.
+  - **Group expense splitter:** who paid what, partial splits and fewest settle-up payments, saved on the device under `oneapp:v1:expense-splitter`.
+  - **Encrypt and decrypt files:** chunked AES-256-GCM with a PBKDF2-SHA-256 key (600,000 iterations) in a documented `.oaenc` format that guards against reordered and truncated chunks; the file name is encrypted too.
+  - **Fill PDF forms:** text, checkbox, dropdown, list and radio fields grouped by page, optional flatten, XFA cleanup, and a warning for characters the standard font cannot draw.
+  - **Image markup:** arrows, boxes, circles, pen, highlighter, numbered steps and text, exported at full resolution (within the iOS canvas limit).
+- `tests/e2e/phase5.spec.ts` covers each new tool's main flow.
+
+### Fixed
+
+- `pnpm new-tool` no longer adds a `loading` option to the generated loader entry; the loader map forbids it because it can duplicate the tool's DOM during hydration.
+
 ## 1.1.0 — 2026-12-17
 
 ### Added

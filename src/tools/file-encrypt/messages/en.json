@@ -1,0 +1,4 @@
+{
+  "name": "Encrypt and decrypt files",
+  "description": "Lock any file with a passphrase using AES-256-GCM before sending it, and unlock it again, all on this device."
+}
