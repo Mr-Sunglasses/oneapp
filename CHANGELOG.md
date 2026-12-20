@@ -2,7 +2,7 @@
 
 All notable changes to OneApp are documented here. This project follows semantic versioning for release tags.
 
-## Unreleased
+## 1.2.0 — 2026-12-20
 
 ### Added
 
